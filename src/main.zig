@@ -43,8 +43,51 @@ const usage =
     \\  --headless               sem janela (exige --script ou --shot)
     \\  -h, --help               mostra esta ajuda
     \\
+    \\opções internas (usadas pelo relançamento elevado; não use à mão):
+    \\  --resume-install-release          após abrir, consulta a versão e instala sozinho
+    \\  --resume-install-archive <path>   após abrir, instala este .tar.gz sozinho
+    \\  --elevated-env NOME=VALOR         define DISPLAY, WAYLAND_DISPLAY, XDG_RUNTIME_DIR ou HOME
+    \\                                    (outros nomes são recusados)
+    \\
 ;
 
+/// Resultado de examinar um argumento como opção interna de retomada.
+const ResumeCheck = union(enum) {
+    /// O argumento não é uma opção `--resume-*`.
+    not_resume,
+    /// Opção válida; `consumed` conta os argumentos extras lidos (o caminho).
+    ok: struct { action: core.elevate.Resume, consumed: usize },
+    /// Rejeitada: o programa deve sair com `resume_exit_code` e esta mensagem.
+    rejected: []const u8,
+};
+
+const resume_exit_code: u8 = 2;
+
+/// Valida `args[i]` como opção de retomada, sem sair do processo (testável).
+fn checkResume(arena: std.mem.Allocator, args: []const []const u8, i: usize) std.mem.Allocator.Error!ResumeCheck {
+    const a = args[i];
+    if (!std.mem.startsWith(u8, a, "--resume-")) return .not_resume;
+    if (std.mem.eql(u8, a, "--resume-install-release")) {
+        return .{ .ok = .{ .action = .install_release, .consumed = 0 } };
+    }
+    if (std.mem.eql(u8, a, "--resume-install-archive")) {
+        if (i + 1 >= args.len) {
+            return .{ .rejected = "falta o caminho do .tar.gz de --resume-install-archive." };
+        }
+        return .{ .ok = .{ .action = .{ .install_archive = args[i + 1] }, .consumed = 1 } };
+    }
+    return .{ .rejected = try std.fmt.allocPrint(arena, "valor de retomada desconhecido: {s} (veja --help)", .{a}) };
+}
+
+/// Valida o valor de `--elevated-env`: `NOME=VALOR` com NOME na lista de `core.elevate.elevated_env_names`.
+/// Devolve nome e valor, ou `null` se recusado (o chamador sai com `resume_exit_code`).
+fn checkElevatedEnv(kv: []const u8) ?struct { name: []const u8, val: []const u8 } {
+    const eq = std.mem.indexOfScalar(u8, kv, '=') orelse return null;
+    for (core.elevate.elevated_env_names) |n| {
+        if (std.mem.eql(u8, kv[0..eq], n)) return .{ .name = n, .val = kv[eq + 1 ..] };
+    }
+    return null;
+}
 const Options = struct {
     sandbox: ?[]const u8 = null,
     reset: bool = false,
@@ -59,8 +102,12 @@ const Options = struct {
     script: ?[]const u8 = null,
     shot: ?[]const u8 = null,
     headless: bool = false,
+    /// Ação a iniciar sozinha quando este processo é um relançamento elevado.
+    resume_action: ?core.elevate.Resume = null,
 };
 
+/// libc (ligada via SDL); `std.c` não expõe setenv.
+extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int) c_int;
 fn fatal(comptime fmt: []const u8, args: anytype) noreturn {
     std.debug.print("erro: " ++ fmt ++ "\n", args);
     std.process.exit(2);
@@ -107,6 +154,24 @@ fn parseArgs(args: []const [:0]const u8, home: []const u8, arena: std.mem.Alloca
             const w = std.fmt.parseFloat(f32, v[0..x]) catch fatal("--size inválido: {s}", .{v});
             const h = std.fmt.parseFloat(f32, v[x + 1 ..]) catch fatal("--size inválido: {s}", .{v});
             o.size = .{ w, h };
+        } else if (std.mem.eql(u8, a, core.elevate.elevated_env_flag)) {
+            const kv = try value(args, &i);
+            const e = checkElevatedEnv(kv) orelse fatal("--elevated-env só aceita DISPLAY, WAYLAND_DISPLAY, XDG_RUNTIME_DIR e HOME como NOME=VALOR, recebi: {s}", .{kv});
+            // Antes de SDL/janela. libc está ligada via SDL. Nome é literal da whitelist; valor vem do argv.
+            const val_z = try arena.dupeSentinel(u8, e.val, 0);
+            const name_z = try arena.dupeSentinel(u8, e.name, 0);
+            if (setenv(name_z, val_z, 1) != 0) fatal("setenv falhou para {s}", .{e.name});
+        } else if (std.mem.startsWith(u8, a, "--resume-")) {
+            const as_slices = try arena.alloc([]const u8, args.len);
+            for (args, as_slices) |s, *d| d.* = s;
+            switch (try checkResume(arena, as_slices, i)) {
+                .ok => |r| {
+                    o.resume_action = r.action;
+                    i += r.consumed;
+                },
+                .rejected => |msg| fatal("{s}", .{msg}),
+                .not_resume => unreachable,
+            }
         } else {
             fatal("opção desconhecida: {s} (veja --help)", .{a});
         }
@@ -156,8 +221,6 @@ pub fn main(init: std.process.Init) !void {
             .desktop_file = o.desktop_file orelse try std.fs.path.join(arena, &.{ home, ".local/share/applications/kiro.desktop" }),
             .tmp_base = tmp_base,
         };
-        // Destinos que o usuário não pode escrever pedem privilégio: uma senha para a instalação inteira.
-        if (core.install.needsElevation(io, cfg.install_dir, cfg.bin_link)) cfg.elevate = .pkexec;
     }
     core.install.validateInstallDir(cfg.install_dir) catch fatal("pasta de instalação insegura: {s}", .{cfg.install_dir});
 
@@ -187,8 +250,28 @@ pub fn main(init: std.process.Init) !void {
     defer scene.deinit();
     var ui = draw.Ui.init(gpa, &scene, &ts);
     defer ui.deinit();
-    var app = app_mod.App.init(gpa, io, &plat, &ui, cfg, o.sandbox);
+    var app = app_mod.App.init(gpa, io, &plat, &ui, cfg, o.sandbox, o.resume_action);
     defer app.deinit();
+    // Relançamento elevado ao clicar em instalar. Fica ligado só fora da sandbox e de um processo já retomado.
+    if (o.resume_action == null) {
+        var orig: std.ArrayList([]const u8) = .empty;
+        // Sem `--elevated-env NOME=VALOR`: o relançamento os acrescenta, e não podem duplicar.
+        var k: usize = 1;
+        while (k < args.len) : (k += 1) {
+            if (std.mem.eql(u8, args[k], core.elevate.elevated_env_flag)) {
+                k += 1;
+                continue;
+            }
+            try orig.append(arena, args[k]);
+        }
+        app.relaunch = .{
+            .exe_path = try std.process.executablePathAlloc(io, arena),
+            .args = orig.items,
+            .environ = init.environ_map,
+            .in_sandbox = o.sandbox != null,
+            .already_root = std.os.linux.geteuid() == 0,
+        };
+    }
     app.startCheck();
 
     var events: std.ArrayList(platform.Event) = .empty;
@@ -326,6 +409,38 @@ pub fn main(init: std.process.Init) !void {
     if (exit_code != 0) std.process.exit(exit_code);
 }
 
+test "checkResume aceita as opções internas e rejeita o resto" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    try std.testing.expect((try checkResume(arena, &.{"--dev"}, 0)) == .not_resume);
+
+    const rel = try checkResume(arena, &.{"--resume-install-release"}, 0);
+    try std.testing.expect(rel.ok.action == .install_release and rel.ok.consumed == 0);
+
+    const arc = try checkResume(arena, &.{ "--resume-install-archive", "/tmp/k.tar.gz" }, 0);
+    try std.testing.expectEqualStrings("/tmp/k.tar.gz", arc.ok.action.install_archive);
+    try std.testing.expectEqual(@as(usize, 1), arc.ok.consumed);
+
+    const missing = try checkResume(arena, &.{"--resume-install-archive"}, 0);
+    try std.testing.expect(std.mem.indexOf(u8, missing.rejected, "caminho") != null);
+
+    const unknown = try checkResume(arena, &.{"--resume-foo"}, 0);
+    try std.testing.expect(std.mem.indexOf(u8, unknown.rejected, "--resume-foo") != null);
+    try std.testing.expectEqual(@as(u8, 2), resume_exit_code);
+}
+
+test "checkElevatedEnv só aceita a whitelist" {
+    const ok = checkElevatedEnv("DISPLAY=:0").?;
+    try std.testing.expectEqualStrings("DISPLAY", ok.name);
+    try std.testing.expectEqualStrings(":0", ok.val);
+    try std.testing.expectEqualStrings("a=b", checkElevatedEnv("HOME=a=b").?.val);
+    try std.testing.expect(checkElevatedEnv("LD_PRELOAD=/x.so") == null);
+    try std.testing.expect(checkElevatedEnv("DISPLAYX=1") == null);
+    try std.testing.expect(checkElevatedEnv("DISPLAY") == null);
+    try std.testing.expect(checkElevatedEnv("=x") == null);
+}
 test {
     _ = script_mod;
     _ = @import("ui/draw.zig");

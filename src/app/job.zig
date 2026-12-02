@@ -6,7 +6,17 @@ const install = core.install;
 const feed = core.feed;
 const sink_mod = core.sink;
 
-pub const Kind = enum { check, install_release, install_archive };
+pub const Kind = enum { check, install_release, install_archive, relaunch };
+
+/// Dados para o relançamento elevado (Kind.relaunch). Os textos precisam viver mais que o trabalho.
+pub const Relaunch = struct {
+    exe_path: []const u8,
+    /// Argumentos originais, sem as opções `--resume-*`.
+    args: []const []const u8,
+    environ: *const core.elevate.Environ,
+    in_sandbox: bool,
+    already_root: bool,
+};
 pub const State = enum(u8) { running, done, failed, canceled };
 
 pub const max_lines = 64;
@@ -24,6 +34,9 @@ pub const Job = struct {
     arena: std.heap.ArenaAllocator,
     release: ?feed.Release = null,
     archive: ?[]const u8 = null,
+    relaunch: ?Relaunch = null,
+    /// Resultado de `Kind.relaunch`, preenchido antes de `state` mudar.
+    relaunch_outcome: ?core.elevate.Outcome = null,
 
     state: std.atomic.Value(State) = .init(.running),
     stage: std.atomic.Value(sink_mod.Stage) = .init(.idle),
@@ -52,6 +65,7 @@ pub const Job = struct {
         wake_fn: *const fn (ctx: *const anyopaque) void,
         release: ?feed.Release = null,
         archive: ?[]const u8 = null,
+        relaunch: ?Relaunch = null,
     };
 
     pub fn start(a: Args) !*Job {
@@ -71,6 +85,7 @@ pub const Job = struct {
         const arena = job.arena.allocator();
         if (a.release) |r| job.release = .{ .version = try arena.dupe(u8, r.version), .url = try arena.dupe(u8, r.url) };
         if (a.archive) |p| job.archive = try arena.dupe(u8, p);
+        job.relaunch = a.relaunch;
         job.thread = try std.Thread.spawn(.{}, run, .{job});
         return job;
     }
@@ -160,6 +175,23 @@ pub const Job = struct {
             },
             .install_release => install.installRelease(self.io, self.gpa, arena, self.cfg, self.release.?, sk),
             .install_archive => install.installArchive(self.io, arena, self.cfg, self.archive.?, sk),
+            .relaunch => blk: {
+                const r = self.relaunch.?;
+                const action: core.elevate.Resume = if (self.archive) |p| .{ .install_archive = p } else .install_release;
+                self.relaunch_outcome = core.elevate.maybeRelaunch(
+                    self.io,
+                    arena,
+                    self.cfg,
+                    r.exe_path,
+                    r.args,
+                    r.environ,
+                    action,
+                    r.in_sandbox,
+                    r.already_root,
+                    core.elevate.spawnAndWait,
+                ) catch |e| break :blk e;
+                break :blk {};
+            },
         };
         if (result) |_| {
             self.state.store(.done, .release);

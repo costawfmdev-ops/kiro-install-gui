@@ -55,6 +55,14 @@ pub const App = struct {
     banner: Banner = .{},
     local_archive: ?[]u8 = null,
     quit: bool = false,
+    /// Dados do relançamento elevado; nulo desliga a elevação (testes).
+    relaunch: ?job_mod.Relaunch = null,
+    relaunch_job: ?*Job = null,
+    relaunch_handled: bool = true,
+    /// Instalação aguardando o resultado do relançamento.
+    pending_kind: job_mod.Kind = .install_release,
+    /// Ação a iniciar sozinha (Processo_Elevado relançado); consumida uma única vez.
+    resume_action: ?core.elevate.Resume = null,
 
     pub fn init(
         gpa: std.mem.Allocator,
@@ -63,6 +71,7 @@ pub const App = struct {
         ui: *Ui,
         cfg: install.Config,
         sandbox_root: ?[]const u8,
+        resume_action: ?core.elevate.Resume,
     ) App {
         return .{
             .gpa = gpa,
@@ -72,6 +81,7 @@ pub const App = struct {
             .cfg = cfg,
             .sandbox_root = sandbox_root,
             .view_arena = .init(gpa),
+            .resume_action = resume_action,
         };
     }
 
@@ -79,6 +89,7 @@ pub const App = struct {
         self.cancelAndJoin();
         if (self.check_job) |j| j.destroy();
         if (self.job) |j| j.destroy();
+        if (self.relaunch_job) |j| j.destroy();
         self.view_arena.deinit();
         if (self.local_archive) |p| self.gpa.free(p);
     }
@@ -86,6 +97,10 @@ pub const App = struct {
     fn cancelAndJoin(self: *App) void {
         if (self.job) |j| j.requestCancel();
         if (self.check_job) |j| j.requestCancel();
+        if (self.relaunch_job) |j| if (j.thread) |t| {
+            t.join();
+            j.thread = null;
+        };
         if (self.job) |j| if (j.thread) |t| {
             t.join();
             j.thread = null;
@@ -105,18 +120,23 @@ pub const App = struct {
         return if (self.check_job) |j| j.running() else false;
     }
 
+    /// Esperando o Processo_Elevado terminar.
+    pub fn relaunching(self: *const App) bool {
+        return if (self.relaunch_job) |j| j.running() else false;
+    }
+
     pub fn working(self: *const App) bool {
         return if (self.job) |j| j.running() else false;
     }
 
     /// Verdadeiro quando a tela tem animação e precisa de quadros contínuos.
     pub fn animating(self: *const App) bool {
-        return self.checking() or self.working();
+        return self.checking() or self.working() or self.relaunching();
     }
 
     /// Nada rodando em segundo plano.
     pub fn idle(self: *const App) bool {
-        return !self.checking() and !self.working() and self.check_handled and self.job_handled;
+        return !self.checking() and !self.working() and !self.relaunching() and self.relaunch_handled and self.check_handled and self.job_handled;
     }
 
     pub fn startCheck(self: *App) void {
@@ -135,6 +155,49 @@ pub const App = struct {
             return;
         };
         self.check_handled = false;
+    }
+
+    /// Clique em instalar: relança com privilégio se o destino exigir; senão instala aqui mesmo.
+    fn requestInstall(self: *App, kind: job_mod.Kind) void {
+        const r = self.relaunch orelse return self.startInstall(kind);
+        if (self.working() or self.relaunching()) return;
+        if (self.relaunch_job) |j| j.destroy();
+        self.relaunch_job = null;
+        self.relaunch_job = Job.start(.{
+            .kind = .relaunch,
+            .io = self.io,
+            .gpa = self.gpa,
+            .cfg = self.cfg,
+            .wake_ctx = self.plat,
+            .wake_fn = wakeCb,
+            .archive = if (kind == .install_archive) self.local_archive else null,
+            .relaunch = r,
+        }) catch {
+            self.banner.set(.err, "Sem memória para iniciar a instalação.", .{});
+            return;
+        };
+        self.pending_kind = kind;
+        self.relaunch_handled = false;
+        self.banner.set(.info, "Aguardando a autorização para instalar com privilégio…", .{});
+    }
+
+    fn relaunchFinished(self: *App, j: *Job) void {
+        self.relaunch_handled = true;
+        if (j.state.load(.acquire) == .done) {
+            switch (j.relaunch_outcome orelse .not_needed) {
+                .not_needed => self.startInstall(self.pending_kind),
+                .elevated_ok => self.quit = true,
+            }
+            return;
+        }
+        const err = j.err orelse error.Unexpected;
+        if (err == error.NoElevationTool) {
+            self.banner.set(.err, "Não encontrei pkexec nem sudo para pedir permissão. Instale o polkit (pkexec) ou escolha uma pasta de destino do seu usuário.", .{});
+        } else if (err == error.NoAskpass) {
+            self.banner.set(.err, "Encontrei o sudo, mas não há um auxiliar de senha gráfico. Defina SUDO_ASKPASS ou instale o polkit (pkexec).", .{});
+        } else {
+            self.banner.set(.err, "Sem permissão: a autorização foi cancelada ou falhou, e nada foi instalado.", .{});
+        }
     }
 
     fn startInstall(self: *App, kind: job_mod.Kind) void {
@@ -185,15 +248,35 @@ pub const App = struct {
     /// Chamado a cada volta do laço: executa cliques e recolhe o resultado dos trabalhos que terminaram.
     pub fn update(self: *App) void {
         if (self.ui.takeClick()) |id| self.clicked(id);
+        self.resumeArchive();
         if (!self.check_handled) if (self.check_job) |j| if (!j.running()) self.checkFinished(j);
+        if (!self.relaunch_handled) if (self.relaunch_job) |j| if (!j.running()) self.relaunchFinished(j);
         if (!self.job_handled) if (self.job) |j| if (!j.running()) self.installFinished(j);
+    }
+
+    /// Retomada de `--resume-install-archive`: instala o pacote indicado sem clique.
+    fn resumeArchive(self: *App) void {
+        const act = self.resume_action orelse return;
+        switch (act) {
+            .install_release => {},
+            .install_archive => |path| {
+                self.resume_action = null;
+                const copy = self.gpa.dupe(u8, path) catch {
+                    self.banner.set(.err, "Sem memória para iniciar a instalação.", .{});
+                    return;
+                };
+                if (self.local_archive) |old| self.gpa.free(old);
+                self.local_archive = copy;
+                self.startInstall(.install_archive);
+            },
+        }
     }
 
     fn clicked(self: *App, id: []const u8) void {
         if (std.mem.eql(u8, id, "install")) {
-            self.startInstall(.install_release);
+            self.requestInstall(.install_release);
         } else if (std.mem.eql(u8, id, "install-local")) {
-            self.startInstall(.install_archive);
+            self.requestInstall(.install_archive);
         } else if (std.mem.eql(u8, id, "discard")) {
             if (self.local_archive) |p| self.gpa.free(p);
             self.local_archive = null;
@@ -214,6 +297,10 @@ pub const App = struct {
 
     fn checkFinished(self: *App, j: *Job) void {
         self.check_handled = true;
+        // Retomada de `--resume-install-release`: só instala se a consulta deu certo.
+        const resume_release = if (self.resume_action) |a| a == .install_release else false;
+        if (resume_release) self.resume_action = null;
+        defer if (resume_release and self.view != null) self.startInstall(.install_release);
         if (j.check_result) |c| {
             _ = self.view_arena.reset(.retain_capacity);
             const a = self.view_arena.allocator();
@@ -374,7 +461,7 @@ pub const App = struct {
         const ui = self.ui;
         const bh: f32 = 44;
         const gap: f32 = 10;
-        const busy = self.checking();
+        const busy = self.checking() or self.relaunching();
 
         if (self.local_archive) |p| {
             var buf: [300]u8 = undefined;

@@ -41,7 +41,6 @@ pub fn config(arena: Allocator, root: []const u8, o: Options) !install.Config {
         .bin_link = try std.fs.path.join(arena, &.{ root, "bin/kiro" }),
         .desktop_file = try std.fs.path.join(arena, &.{ root, "applications/kiro.desktop" }),
         .tmp_base = try std.fs.path.join(arena, &.{ root, "tmp" }),
-        .elevate = .none,
         .source = .{
             .metadata_url = try std.fmt.allocPrint(arena, "file://{s}/feed/metadata.json", .{root}),
             .trusted_prefix = try std.fmt.allocPrint(arena, "file://{s}/feed/", .{root}),

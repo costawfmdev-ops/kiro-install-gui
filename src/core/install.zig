@@ -10,15 +10,12 @@ const Dir = Io.Dir;
 const linux = std.os.linux;
 const Allocator = std.mem.Allocator;
 
-pub const Elevate = enum { none, sudo, pkexec };
-
 pub const Config = struct {
     install_dir: []const u8 = "/opt/kiro",
     bin_link: []const u8 = "/usr/local/bin/kiro",
     desktop_file: []const u8,
     /// Base dos diretórios temporários. Fora de /tmp, que costuma ser tmpfs pequeno.
     tmp_base: []const u8,
-    elevate: Elevate = .none,
     source: feed.Source = .{},
     force: bool = false,
 };
@@ -145,7 +142,7 @@ fn installFrom(io: Io, arena: Allocator, cfg: Config, archive: []const u8, work:
     sink.stage(.installing);
     sink.log("Copiando para {s}", .{cfg.install_dir});
     const installed_bin = try std.fs.path.join(arena, &.{ cfg.install_dir, found.bin_rel });
-    try applyToSystem(io, cfg, source_abs, installed_bin, sink);
+    try applyToSystem(io, arena, cfg, source_abs, installed_bin, sink);
     sink.log("Comando: {s}", .{cfg.bin_link});
 
     sink.stage(.shortcut);
@@ -327,56 +324,124 @@ fn findBinary(io: Io, arena: Allocator, root: Dir, sink: Sink) !Found {
     };
 }
 
-/// Tudo o que mexe no destino roda num único `sh`, para que o `pkexec` peça a senha uma vez só.
-/// Os caminhos entram como parâmetros posicionais, nunca dentro do texto do script.
-///
-/// A cópia vai para `<destino>.novo` e só depois substitui o destino, então uma falha na cópia
-/// não apaga a instalação atual.
-const apply_script =
-    \\set -e
-    \\staging="$2.novo"
-    \\mkdir -p "$(dirname "$2")" "$(dirname "$3")"
-    \\rm -rf "$staging"
-    \\if ! cp -a "$1" "$staging"; then rm -rf "$staging"; exit 1; fi
-    \\rm -rf "$2"
-    \\mv "$staging" "$2"
-    \\ln -sfn "$4" "$3"
-;
+/// Copia a árvore `src` para `dst` (criado se faltar). Recria diretórios, links simbólicos (sem
+/// seguir) e arquivos, preservando o bit de execução. Qualquer erro propaga; quem chama limpa `dst`.
+/// `arena` guarda os caminhos intermediários.
+fn copyTree(io: Io, arena: Allocator, src: []const u8, dst: []const u8) !void {
+    const cwd = Dir.cwd();
+    var src_dir = try cwd.openDir(io, src, .{ .iterate = true });
+    defer src_dir.close(io);
+    try cwd.createDirPath(io, dst);
 
-fn applyToSystem(io: Io, cfg: Config, source_abs: []const u8, installed_bin: []const u8, sink: Sink) !void {
-    var buf: [12][]const u8 = undefined;
-    var n: usize = 0;
-    switch (cfg.elevate) {
-        .none => {},
-        .sudo => {
-            buf[0] = "sudo";
-            buf[1] = "-n";
-            n = 2;
-        },
-        .pkexec => {
-            buf[0] = "pkexec";
-            n = 1;
-        },
+    var walker = try src_dir.walk(arena);
+    defer walker.deinit();
+    while (try walker.next(io)) |entry| {
+        const dst_path = try std.fs.path.join(arena, &.{ dst, entry.path });
+        switch (entry.kind) {
+            .directory => try cwd.createDir(io, dst_path, .default_dir),
+            .sym_link => {
+                var target_buf: [std.fs.max_path_bytes]u8 = undefined;
+                const n = try entry.dir.readLink(io, entry.basename, &target_buf);
+                try cwd.symLink(io, target_buf[0..n], dst_path, .{});
+            },
+            .file => {
+                const perms = (try entry.dir.statFile(io, entry.basename, .{})).permissions;
+                try entry.dir.copyFile(entry.basename, cwd, dst_path, io, .{ .permissions = perms });
+                // O umask pode ter tirado o bit de execução na criação.
+                try cwd.setFilePermissions(io, dst_path, perms, .{});
+            },
+            else => return error.UnsupportedFileKind,
+        }
     }
-    const tail = [_][]const u8{ "sh", "-c", apply_script, "kiro-install-gui", source_abs, cfg.install_dir, cfg.bin_link, installed_bin };
-    for (tail) |a| {
-        buf[n] = a;
-        n += 1;
+}
+
+/// Faz `link_path` apontar para `target` de forma atômica: cria `<link_path>.novo` e o renomeia
+/// sobre `link_path`. Se o `rename` falhar, remove o link temporário e o link anterior fica como estava.
+fn swapSymlink(io: Io, target: []const u8, link_path: []const u8) !void {
+    const cwd = Dir.cwd();
+    if (std.fs.path.dirname(link_path)) |parent| try cwd.createDirPath(io, parent);
+
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const tmp_link = std.fmt.bufPrint(&buf, "{s}.novo", .{link_path}) catch return error.NameTooLong;
+    // Remanescente de uma execução interrompida (`symLink` não sobrescreve).
+    cwd.deleteFile(io, tmp_link) catch {};
+    try cwd.symLink(io, target, tmp_link, .{});
+    cwd.rename(tmp_link, cwd, link_path, io) catch |err| {
+        cwd.deleteFile(io, tmp_link) catch {};
+        return err;
+    };
+}
+
+fn pathExists(io: Io, path: []const u8) bool {
+    _ = Dir.cwd().statFile(io, path, .{ .follow_symlinks = false }) catch return false;
+    return true;
+}
+
+/// Troca `install_dir` por `staging`: `install_dir → previous` (se existia) e `staging → install_dir`.
+/// Em falha, desfaz o que já foi movido, remove `staging` e propaga o erro.
+fn swapDirs(io: Io, staging: []const u8, install_dir: []const u8, previous: []const u8, dest_existed: bool) !void {
+    const cwd = Dir.cwd();
+    if (dest_existed) {
+        cwd.rename(install_dir, cwd, previous, io) catch |err| {
+            cwd.deleteTree(io, staging) catch {};
+            return err;
+        };
     }
-    var child = std.process.spawn(io, .{
-        .argv = buf[0..n],
-        .stdin = .ignore,
-        .stdout = .ignore,
-        .stderr = .ignore,
-    }) catch |err| {
-        sink.log("Não consegui executar {s} ({s}).", .{ buf[0], @errorName(err) });
+    cwd.rename(staging, cwd, install_dir, io) catch |err| {
+        if (dest_existed) cwd.rename(previous, cwd, install_dir, io) catch {};
+        cwd.deleteTree(io, staging) catch {};
+        return err;
+    };
+}
+
+/// Remove a instalação anterior. Falhar aqui não invalida a instalação: só avisa.
+fn discardPrevious(io: Io, previous: []const u8, sink: Sink) void {
+    Dir.cwd().deleteTree(io, previous) catch |err| {
+        sink.log("Aviso: não consegui remover {s} ({s}).", .{ previous, @errorName(err) });
+    };
+}
+
+/// Copia `source_abs` para `<install_dir>.novo`, troca com o destino e atualiza `bin_link`.
+/// Em qualquer falha desfaz tudo e deixa o destino como estava. Não cria processos filhos.
+fn applyToSystem(io: Io, arena: Allocator, cfg: Config, source_abs: []const u8, installed_bin: []const u8, sink: Sink) !void {
+    try validateInstallDir(cfg.install_dir);
+    const cwd = Dir.cwd();
+    const staging = try std.fmt.allocPrint(arena, "{s}.novo", .{cfg.install_dir});
+    const previous = try std.fmt.allocPrint(arena, "{s}.antigo", .{cfg.install_dir});
+
+    cwd.createDirPath(io, std.fs.path.dirname(cfg.install_dir) orelse "/") catch |err| {
+        sink.log("Não consegui criar a pasta pai de {s} ({s}).", .{ cfg.install_dir, @errorName(err) });
         return Error.CommandFailed;
     };
-    const term = try child.wait(io);
-    if (!term.success()) {
-        sink.log("A cópia para {s} falhou.", .{cfg.install_dir});
+    cwd.createDirPath(io, std.fs.path.dirname(cfg.bin_link) orelse "/") catch |err| {
+        sink.log("Não consegui criar a pasta de {s} ({s}).", .{ cfg.bin_link, @errorName(err) });
         return Error.CommandFailed;
-    }
+    };
+
+    // Remanescentes de execuções interrompidas.
+    cwd.deleteTree(io, staging) catch {};
+    cwd.deleteTree(io, previous) catch {};
+
+    copyTree(io, arena, source_abs, staging) catch |err| {
+        cwd.deleteTree(io, staging) catch {};
+        sink.log("A cópia para {s} falhou ({s}).", .{ staging, @errorName(err) });
+        return Error.CommandFailed;
+    };
+
+    const dest_existed = pathExists(io, cfg.install_dir);
+    swapDirs(io, staging, cfg.install_dir, previous, dest_existed) catch |err| {
+        sink.log("Não consegui trocar {s} ({s}).", .{ cfg.install_dir, @errorName(err) });
+        return Error.CommandFailed;
+    };
+
+    swapSymlink(io, installed_bin, cfg.bin_link) catch |err| {
+        sink.log("Não consegui criar o comando {s} ({s}).", .{ cfg.bin_link, @errorName(err) });
+        cwd.deleteTree(io, cfg.install_dir) catch {};
+        if (dest_existed) cwd.rename(previous, cwd, cfg.install_dir, io) catch {};
+        return Error.CommandFailed;
+    };
+
+    if (dest_existed) discardPrevious(io, previous, sink);
 }
 
 /// Aceita só imagens com "kiro" no nome. O `icon.png` genérico pertence a extensões de terceiros do VS Code.
@@ -450,6 +515,41 @@ test "needsElevation olha o diretório pai, não o conteúdo do destino" {
     const io = std.testing.io;
     // /proc existe e não é gravável por usuário comum; /proc/x/y não pode ser criado em nenhum caso.
     try std.testing.expect(needsElevation(io, "/proc/kiro", "/proc/bin/kiro"));
+}
+
+test "copyTree preserva conteúdo, execução e links; swapSymlink troca o link" {
+    const io = std.testing.io;
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", arena);
+
+    try tmp.dir.createDirPath(io, "src/sub");
+    try tmp.dir.writeFile(io, .{ .sub_path = "src/sub/a.txt", .data = "oi" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "src/run", .data = "#!/bin/sh\n", .flags = .{ .permissions = .fromMode(0o755) } });
+    try tmp.dir.symLink(io, "sub/a.txt", "src/lnk", .{});
+
+    const src = try std.fs.path.join(arena, &.{ root, "src" });
+    const dst = try std.fs.path.join(arena, &.{ root, "dst" });
+    try copyTree(io, arena, src, dst);
+
+    var buf: [256]u8 = undefined;
+    const content = try tmp.dir.readFile(io, "dst/sub/a.txt", &buf);
+    try std.testing.expectEqualStrings("oi", content);
+    const st = try tmp.dir.statFile(io, "dst/run", .{});
+    try std.testing.expect(st.permissions.toMode() & 0o111 != 0);
+    const n = try tmp.dir.readLink(io, "dst/lnk", &buf);
+    try std.testing.expectEqualStrings("sub/a.txt", buf[0..n]);
+
+    const link = try std.fs.path.join(arena, &.{ root, "x/y/cmd" });
+    try swapSymlink(io, "/um", link);
+    try swapSymlink(io, "/dois", link);
+    const m = try tmp.dir.readLink(io, "x/y/cmd", &buf);
+    try std.testing.expectEqualStrings("/dois", buf[0..m]);
+    try std.testing.expectError(error.FileNotFound, tmp.dir.statFile(io, "x/y/cmd.novo", .{ .follow_symlinks = false }));
 }
 
 test "validateInstallDir aceita só caminhos absolutos seguros" {
