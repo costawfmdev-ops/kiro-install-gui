@@ -1,0 +1,43 @@
+# Zig
+.zig-cache/
+zig-cache/
+zig-out/
+zig-pkg/
+
+# Artefatos de release
+dist/
+*.tar.gz
+*.zip
+
+# Capturas de tela geradas (PNGs de ~4,5 MB cada; mantidas só localmente)
+docs/fase*-capturas/
+
+# Objetos e binários
+*.o
+*.obj
+*.a
+*.so
+*.dll
+*.exe
+*.pdb
+*.spv
+
+# Dados locais e logs
+*.log
+*.sqlite
+*.sqlite3
+*.db
+
+# Segredos
+.env
+.env.*
+*.pem
+*.key
+
+# Editores e SO
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db

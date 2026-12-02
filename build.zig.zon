@@ -1,0 +1,8 @@
+.{
+    .name = .kiro_install_gui,
+    .fingerprint = 0x64667a3b305bc90d,
+    .version = "0.0.0",
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{ "build.zig", "build.zig.zon", "src", "shaders", "assets" },
+}

@@ -1,0 +1,477 @@
+//! Instalação do Kiro: validar o pacote, checar espaço e processos, extrair, copiar para o destino,
+//! criar o comando e o atalho `.desktop`. Reescrita do núcleo do `kiro-install` (CLI) sem `print`:
+//! tudo o que o usuário precisa saber sai pelo `Sink`.
+const std = @import("std");
+const feed = @import("feed.zig");
+const sink_mod = @import("sink.zig");
+const Sink = sink_mod.Sink;
+const Io = std.Io;
+const Dir = Io.Dir;
+const linux = std.os.linux;
+const Allocator = std.mem.Allocator;
+
+pub const Elevate = enum { none, sudo, pkexec };
+
+pub const Config = struct {
+    install_dir: []const u8 = "/opt/kiro",
+    bin_link: []const u8 = "/usr/local/bin/kiro",
+    desktop_file: []const u8,
+    /// Base dos diretórios temporários. Fora de /tmp, que costuma ser tmpfs pequeno.
+    tmp_base: []const u8,
+    elevate: Elevate = .none,
+    source: feed.Source = .{},
+    force: bool = false,
+};
+
+pub const Error = error{
+    ArchiveNotFound,
+    NotGzip,
+    NotEnoughSpace,
+    KiroRunning,
+    BinaryNotFound,
+    UnsafeInstallDir,
+    CommandFailed,
+    StatfsFailed,
+    ExtractFailed,
+};
+
+/// Texto para mostrar ao usuário quando a operação falha com `err`.
+pub fn describe(err: anyerror) []const u8 {
+    return switch (err) {
+        error.Canceled => "Cancelado. Nada foi alterado.",
+        error.ArchiveNotFound => "Arquivo do pacote não encontrado.",
+        error.NotGzip => "O arquivo não parece ser um .tar.gz válido.",
+        error.NotEnoughSpace => "Pouco espaço em disco para baixar e instalar.",
+        error.KiroRunning => "O Kiro está em execução. Feche-o e tente de novo.",
+        error.BinaryNotFound => "Não encontrei o executável 'kiro' no pacote. Nada foi alterado.",
+        error.UnsafeInstallDir => "A pasta de instalação não é segura.",
+        error.CommandFailed => "Um comando de instalação falhou (permissão negada?).",
+        error.ExtractFailed => "Falha ao extrair. O pacote está corrompido ou incompleto. Nada foi instalado.",
+        error.HttpFailed => "Não consegui falar com o servidor do Kiro.",
+        error.DownloadIncomplete => "O download foi interrompido.",
+        error.UntrustedUrl => "O endereço do pacote não é do domínio do Kiro.",
+        error.MetadataInvalid, error.NoLinuxPackage => "A resposta do servidor não tem um pacote Linux.",
+        else => "Erro inesperado.",
+    };
+}
+
+/// O pacote ocupa cerca de 2,5x o tamanho do .tar.gz depois de extraído.
+/// Exigimos 4x para ter folga, tanto no diretório temporário quanto no destino.
+const space_factor = 4;
+
+pub const Status = enum { not_installed, update_available, up_to_date };
+
+pub const Check = struct {
+    installed: ?[]const u8,
+    latest: feed.Release,
+    status: Status,
+};
+
+/// Consulta a versão mais recente e compara com a instalada. Não altera nada no disco.
+pub fn check(io: Io, gpa: Allocator, arena: Allocator, cfg: Config, sink: Sink) !Check {
+    sink.stage(.checking);
+    const latest = try feed.fetchLatest(io, gpa, arena, cfg.source, sink);
+    const installed = feed.installedVersion(io, arena, cfg.install_dir);
+    const status: Status = if (installed) |i|
+        (if (feed.isNewer(latest.version, i)) .update_available else .up_to_date)
+    else
+        .not_installed;
+    return .{ .installed = installed, .latest = latest, .status = status };
+}
+
+/// Baixa `release` e instala.
+pub fn installRelease(io: Io, gpa: Allocator, arena: Allocator, cfg: Config, release: feed.Release, sink: Sink) !void {
+    try validateInstallDir(cfg.install_dir);
+    try Dir.cwd().createDirPath(io, cfg.tmp_base);
+    // Verifica antes de baixar 400 MB.
+    try checkKiroNotRunning(io, cfg.install_dir, sink);
+
+    const work = try makeTempDir(io, arena, cfg.tmp_base);
+    defer Dir.cwd().deleteTree(io, work) catch {};
+    const archive = try std.fs.path.join(arena, &.{ work, std.fs.path.basename(release.url) });
+
+    sink.stage(.downloading);
+    sink.log("Baixando {s}", .{std.fs.path.basename(release.url)});
+    const Ctx = struct {
+        cfg: Config,
+        sink: Sink,
+        fn run(ctx: *const anyopaque, length: u64) anyerror!void {
+            const self: *const @This() = @ptrCast(@alignCast(ctx));
+            try checkSpaceFor(self.cfg, length, self.sink);
+        }
+    };
+    const ctx: Ctx = .{ .cfg = cfg, .sink = sink };
+    try feed.download(io, gpa, cfg.source, release.url, archive, .{ .ctx = &ctx, .run = Ctx.run }, sink);
+    try installFrom(io, arena, cfg, archive, work, sink);
+}
+
+/// Instala um `.tar.gz` que já está no disco.
+pub fn installArchive(io: Io, arena: Allocator, cfg: Config, path: []const u8, sink: Sink) !void {
+    try validateInstallDir(cfg.install_dir);
+    try Dir.cwd().createDirPath(io, cfg.tmp_base);
+    sink.stage(.verifying);
+    const size = try checkArchive(io, path, sink);
+    try checkSpaceFor(cfg, size, sink);
+    try checkKiroNotRunning(io, cfg.install_dir, sink);
+    const work = try makeTempDir(io, arena, cfg.tmp_base);
+    defer Dir.cwd().deleteTree(io, work) catch {};
+    try installFrom(io, arena, cfg, path, work, sink);
+}
+
+fn checkSpaceFor(cfg: Config, archive_size: u64, sink: Sink) !void {
+    try checkFreeSpace(cfg.tmp_base, archive_size * space_factor, sink);
+    try checkFreeSpace(std.fs.path.dirname(cfg.install_dir) orelse "/", archive_size * space_factor, sink);
+}
+
+fn installFrom(io: Io, arena: Allocator, cfg: Config, archive: []const u8, work: []const u8, sink: Sink) !void {
+    if (sink.cancelled()) return feed.Error.Canceled;
+    sink.stage(.extracting);
+    const extract_path = try std.fs.path.join(arena, &.{ work, "extract" });
+    try Dir.cwd().createDir(io, extract_path, .default_dir);
+    var root = try Dir.cwd().openDir(io, extract_path, .{ .iterate = true });
+    defer root.close(io);
+    extract(io, archive, root) catch |err| {
+        sink.log("Falha ao extrair ({s}).", .{@errorName(err)});
+        return Error.ExtractFailed;
+    };
+    const found = try findBinary(io, arena, root, sink);
+    const source_abs = if (found.source.len == 0)
+        extract_path
+    else
+        try std.fs.path.join(arena, &.{ extract_path, found.source });
+
+    // Daqui em diante o destino é alterado, então não dá mais para cancelar.
+    if (sink.cancelled()) return feed.Error.Canceled;
+    sink.stage(.installing);
+    sink.log("Copiando para {s}", .{cfg.install_dir});
+    const installed_bin = try std.fs.path.join(arena, &.{ cfg.install_dir, found.bin_rel });
+    try applyToSystem(io, cfg, source_abs, installed_bin, sink);
+    sink.log("Comando: {s}", .{cfg.bin_link});
+
+    sink.stage(.shortcut);
+    const icon = try findIcon(io, arena, cfg.install_dir) orelse installed_bin;
+    try writeDesktopFile(io, arena, cfg.desktop_file, installed_bin, icon);
+    sink.log("Atalho: {s}", .{cfg.desktop_file});
+    sink.stage(.done);
+}
+
+/// O destino é apagado com `rm -rf`. Exige caminho absoluto com ao menos dois níveis.
+pub fn validateInstallDir(path: []const u8) Error!void {
+    if (!std.fs.path.isAbsolute(path)) return Error.UnsafeInstallDir;
+    var levels: usize = 0;
+    var it = std.mem.tokenizeScalar(u8, path, '/');
+    while (it.next()) |part| {
+        if (std.mem.eql(u8, part, ".") or std.mem.eql(u8, part, "..")) return Error.UnsafeInstallDir;
+        levels += 1;
+    }
+    if (levels < 2) return Error.UnsafeInstallDir;
+}
+
+/// Confirma que o arquivo existe e começa com o número mágico do gzip.
+/// A integridade completa é verificada na extração, que ocorre antes de qualquer alteração no destino.
+fn checkArchive(io: Io, path: []const u8, sink: Sink) !u64 {
+    var file = Dir.cwd().openFile(io, path, .{}) catch |err| {
+        sink.log("Arquivo não encontrado: {s}", .{path});
+        return if (err == error.FileNotFound) Error.ArchiveNotFound else err;
+    };
+    defer file.close(io);
+    var buf: [2]u8 = undefined;
+    var fr = file.reader(io, &buf);
+    const magic = fr.interface.take(2) catch return Error.NotGzip;
+    if (magic[0] != 0x1f or magic[1] != 0x8b) return Error.NotGzip;
+    return (try file.stat(io)).size;
+}
+
+/// Layout de `struct statfs` no Linux 64 bits (x86_64 e aarch64).
+const Statfs = extern struct {
+    f_type: i64,
+    f_bsize: i64,
+    f_blocks: u64,
+    f_bfree: u64,
+    f_bavail: u64,
+    f_files: u64,
+    f_ffree: u64,
+    f_fsid: [2]i32,
+    f_namelen: i64,
+    f_frsize: i64,
+    f_flags: i64,
+    f_spare: [4]i64,
+};
+
+fn availableBytes(path: []const u8) !u64 {
+    var buf: [std.fs.max_path_bytes:0]u8 = undefined;
+    if (path.len >= buf.len) return Error.StatfsFailed;
+    @memcpy(buf[0..path.len], path);
+    buf[path.len] = 0;
+    var st: Statfs = undefined;
+    const rc = linux.syscall2(.statfs, @intFromPtr(&buf), @intFromPtr(&st));
+    if (linux.errno(rc) != .SUCCESS) return Error.StatfsFailed;
+    return st.f_bavail * @as(u64, @intCast(st.f_bsize));
+}
+
+fn checkFreeSpace(path: []const u8, needed: u64, sink: Sink) !void {
+    // Se o diretório ainda não existe (ex.: /opt em sistema atípico), não bloqueia.
+    const available = availableBytes(path) catch return;
+    if (available < needed) {
+        sink.log("Pouco espaço em {s}: {d} MB livres, preciso de cerca de {d} MB.", .{ path, available >> 20, needed >> 20 });
+        return Error.NotEnoughSpace;
+    }
+}
+
+/// Recusa seguir se algum processo executa um binário dentro de `install_dir`.
+fn checkKiroNotRunning(io: Io, install_dir: []const u8, sink: Sink) !void {
+    var proc = Dir.openDirAbsolute(io, "/proc", .{ .iterate = true }) catch return;
+    defer proc.close(io);
+    var it = proc.iterate();
+    while (try it.next(io)) |entry| {
+        if (entry.kind != .directory) continue;
+        const pid = std.fmt.parseInt(u32, entry.name, 10) catch continue;
+        var path_buf: [64]u8 = undefined;
+        const link = std.fmt.bufPrint(&path_buf, "/proc/{d}/exe", .{pid}) catch continue;
+        var target_buf: [std.fs.max_path_bytes]u8 = undefined;
+        const n = Dir.readLinkAbsolute(io, link, &target_buf) catch continue;
+        if (isInside(target_buf[0..n], install_dir)) {
+            sink.log("O Kiro está em execução (pid {d}).", .{pid});
+            return Error.KiroRunning;
+        }
+    }
+}
+
+fn isInside(path: []const u8, dir: []const u8) bool {
+    if (!std.mem.startsWith(u8, path, dir)) return false;
+    return path.len == dir.len or path[dir.len] == '/';
+}
+
+fn makeTempDir(io: Io, arena: Allocator, base: []const u8) ![]const u8 {
+    var rnd: [6]u8 = undefined;
+    io.random(&rnd);
+    const hex = std.fmt.bytesToHex(rnd, .lower);
+    const path = try std.fmt.allocPrint(arena, "{s}/kiro-install-gui-{s}", .{ base, hex });
+    try Dir.cwd().createDir(io, path, .default_dir);
+    return path;
+}
+
+fn extract(io: Io, archive: []const u8, dest: Dir) !void {
+    var file = try Dir.cwd().openFile(io, archive, .{});
+    defer file.close(io);
+    var file_buf: [64 * 1024]u8 = undefined;
+    var fr = file.reader(io, &file_buf);
+    var window: [std.compress.flate.max_window_len]u8 = undefined;
+    var gz = std.compress.flate.Decompress.init(&fr.interface, .gzip, &window);
+    try std.tar.extract(io, dest, &gz.reader, .{});
+}
+
+const Found = struct {
+    /// Diretório raiz do aplicativo, relativo à pasta extraída ("" é a própria pasta).
+    source: []const u8,
+    /// Caminho do executável relativo a `source`.
+    bin_rel: []const u8,
+};
+
+fn isKiroName(name: []const u8) bool {
+    return std.mem.eql(u8, name, "kiro") or std.mem.eql(u8, name, "Kiro");
+}
+
+fn isExecutable(io: Io, dir: Dir, sub_path: []const u8) bool {
+    const st = dir.statFile(io, sub_path, .{}) catch return false;
+    return st.kind == .file and st.permissions.toMode() & 0o111 != 0;
+}
+
+fn hasDir(io: Io, root: Dir, sub_path: []const u8) bool {
+    const st = root.statFile(io, sub_path, .{}) catch return false;
+    return st.kind == .directory;
+}
+
+fn joinRel(arena: Allocator, a: []const u8, b: []const u8) ![]const u8 {
+    if (a.len == 0) return b;
+    return std.fs.path.join(arena, &.{ a, b });
+}
+
+/// Procura o executável `kiro` e a raiz do aplicativo (pasta com `resources/`).
+fn findBinary(io: Io, arena: Allocator, root: Dir, sink: Sink) !Found {
+    var walker = try root.walk(arena);
+    defer walker.deinit();
+    var fallback: ?Found = null;
+    while (try walker.next(io)) |entry| {
+        if (entry.kind != .file or !isKiroName(entry.basename)) continue;
+        if (!isExecutable(io, entry.dir, entry.basename)) continue;
+        const app_dir = std.fs.path.dirname(entry.path) orelse "";
+        var source = app_dir;
+        if (!hasDir(io, root, try joinRel(arena, app_dir, "resources"))) {
+            const parent = std.fs.path.dirname(app_dir) orelse "";
+            const parent_ok = app_dir.len > 0 and hasDir(io, root, try joinRel(arena, parent, "resources"));
+            if (!parent_ok) {
+                if (fallback == null) fallback = .{
+                    .source = try arena.dupe(u8, app_dir),
+                    .bin_rel = try arena.dupe(u8, entry.basename),
+                };
+                continue;
+            }
+            source = parent;
+        }
+        source = try arena.dupe(u8, source);
+        // Prefere o executável na raiz do aplicativo (o binário Electron)
+        // ao de `bin/`, que costuma ser um script de linha de comando.
+        for ([_][]const u8{ "kiro", "Kiro" }) |name| {
+            if (isExecutable(io, root, try joinRel(arena, source, name))) {
+                return .{ .source = source, .bin_rel = name };
+            }
+        }
+        // `source` é app_dir ou o pai dele, então é prefixo de entry.path.
+        const rel = if (source.len == 0) entry.path else entry.path[source.len + 1 ..];
+        return .{ .source = source, .bin_rel = try arena.dupe(u8, rel) };
+    }
+    return fallback orelse {
+        sink.log("Nenhum executável 'kiro' no pacote.", .{});
+        return Error.BinaryNotFound;
+    };
+}
+
+/// Tudo o que mexe no destino roda num único `sh`, para que o `pkexec` peça a senha uma vez só.
+/// Os caminhos entram como parâmetros posicionais, nunca dentro do texto do script.
+///
+/// A cópia vai para `<destino>.novo` e só depois substitui o destino, então uma falha na cópia
+/// não apaga a instalação atual.
+const apply_script =
+    \\set -e
+    \\staging="$2.novo"
+    \\mkdir -p "$(dirname "$2")" "$(dirname "$3")"
+    \\rm -rf "$staging"
+    \\if ! cp -a "$1" "$staging"; then rm -rf "$staging"; exit 1; fi
+    \\rm -rf "$2"
+    \\mv "$staging" "$2"
+    \\ln -sfn "$4" "$3"
+;
+
+fn applyToSystem(io: Io, cfg: Config, source_abs: []const u8, installed_bin: []const u8, sink: Sink) !void {
+    var buf: [12][]const u8 = undefined;
+    var n: usize = 0;
+    switch (cfg.elevate) {
+        .none => {},
+        .sudo => {
+            buf[0] = "sudo";
+            buf[1] = "-n";
+            n = 2;
+        },
+        .pkexec => {
+            buf[0] = "pkexec";
+            n = 1;
+        },
+    }
+    const tail = [_][]const u8{ "sh", "-c", apply_script, "kiro-install-gui", source_abs, cfg.install_dir, cfg.bin_link, installed_bin };
+    for (tail) |a| {
+        buf[n] = a;
+        n += 1;
+    }
+    var child = std.process.spawn(io, .{
+        .argv = buf[0..n],
+        .stdin = .ignore,
+        .stdout = .ignore,
+        .stderr = .ignore,
+    }) catch |err| {
+        sink.log("Não consegui executar {s} ({s}).", .{ buf[0], @errorName(err) });
+        return Error.CommandFailed;
+    };
+    const term = try child.wait(io);
+    if (!term.success()) {
+        sink.log("A cópia para {s} falhou.", .{cfg.install_dir});
+        return Error.CommandFailed;
+    }
+}
+
+/// Aceita só imagens com "kiro" no nome. O `icon.png` genérico pertence a extensões de terceiros do VS Code.
+fn iconRank(name: []const u8) ?u8 {
+    if (std.ascii.findIgnoreCase(name, "kiro") == null) return null;
+    if (std.ascii.endsWithIgnoreCase(name, ".png")) return 0;
+    if (std.ascii.endsWithIgnoreCase(name, ".svg")) return 1;
+    return null;
+}
+
+fn findIcon(io: Io, arena: Allocator, install_dir: []const u8) !?[]const u8 {
+    var dir = try Dir.openDirAbsolute(io, install_dir, .{ .iterate = true });
+    defer dir.close(io);
+    var walker = try dir.walk(arena);
+    defer walker.deinit();
+    var best: ?[]const u8 = null;
+    var best_rank: u8 = std.math.maxInt(u8);
+    while (try walker.next(io)) |entry| {
+        if (entry.kind != .file) continue;
+        const rank = iconRank(entry.basename) orelse continue;
+        if (rank < best_rank) {
+            best_rank = rank;
+            best = try std.fs.path.join(arena, &.{ install_dir, entry.path });
+            if (rank == 0) break;
+        }
+    }
+    return best;
+}
+
+fn desktopContent(arena: Allocator, bin: []const u8, icon: []const u8) ![]u8 {
+    return std.fmt.allocPrint(arena,
+        \\[Desktop Entry]
+        \\Name=Kiro IDE
+        \\Comment=AI-powered IDE
+        \\Exec={s} %F
+        \\Icon={s}
+        \\Terminal=false
+        \\Type=Application
+        \\Categories=Development;IDE;
+        \\StartupWMClass=kiro
+        \\
+    , .{ bin, icon });
+}
+
+fn writeDesktopFile(io: Io, arena: Allocator, path: []const u8, bin: []const u8, icon: []const u8) !void {
+    if (std.fs.path.dirname(path)) |parent| try Dir.cwd().createDirPath(io, parent);
+    const data = try desktopContent(arena, bin, icon);
+    try Dir.cwd().writeFile(io, .{ .sub_path = path, .data = data });
+}
+
+/// Decide se escrever em `install_dir` e `bin_link` exige privilégio. Procura o ancestral mais próximo
+/// que já existe e testa a permissão de escrita nele.
+pub fn needsElevation(io: Io, install_dir: []const u8, bin_link: []const u8) bool {
+    return !canWriteNear(io, install_dir) or !canWriteNear(io, bin_link);
+}
+
+fn canWriteNear(io: Io, path: []const u8) bool {
+    var p: []const u8 = path;
+    while (true) {
+        if (Dir.cwd().access(io, p, .{ .write = true })) |_| return true else |err| switch (err) {
+            error.FileNotFound => p = std.fs.path.dirname(p) orelse return false,
+            else => return false,
+        }
+    }
+}
+
+// ---------------------------------------------------------------- testes
+
+test "validateInstallDir aceita só caminhos absolutos seguros" {
+    try validateInstallDir("/opt/kiro");
+    try validateInstallDir("/home/x/kiro");
+    try std.testing.expectError(Error.UnsafeInstallDir, validateInstallDir("/"));
+    try std.testing.expectError(Error.UnsafeInstallDir, validateInstallDir("/opt"));
+    try std.testing.expectError(Error.UnsafeInstallDir, validateInstallDir("kiro"));
+    try std.testing.expectError(Error.UnsafeInstallDir, validateInstallDir("/opt/../etc"));
+}
+
+test "isInside respeita o limite de diretório" {
+    try std.testing.expect(isInside("/opt/kiro/kiro", "/opt/kiro"));
+    try std.testing.expect(isInside("/opt/kiro", "/opt/kiro"));
+    try std.testing.expect(!isInside("/opt/kiro-outro/bin", "/opt/kiro"));
+    try std.testing.expect(!isInside("/usr/bin/x", "/opt/kiro"));
+}
+
+test "iconRank prefere PNG e exige 'kiro' no nome" {
+    try std.testing.expectEqual(@as(?u8, 0), iconRank("kiro.png"));
+    try std.testing.expectEqual(@as(?u8, 1), iconRank("Kiro-logo.svg"));
+    try std.testing.expectEqual(@as(?u8, null), iconRank("icon.png"));
+    try std.testing.expectEqual(@as(?u8, null), iconRank("kiro.txt"));
+}
+
+test "o .desktop usa o executável e o ícone informados" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const s = try desktopContent(arena.allocator(), "/opt/kiro/kiro", "/opt/kiro/kiro.png");
+    try std.testing.expect(std.mem.indexOf(u8, s, "Exec=/opt/kiro/kiro %F\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, s, "Icon=/opt/kiro/kiro.png\n") != null);
+}
