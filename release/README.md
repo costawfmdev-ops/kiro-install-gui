@@ -2,6 +2,12 @@
 
 Instalador do Kiro IDE para Linux x64, com janela. Mostra a versão instalada e a mais recente, baixa e instala em `/opt/kiro`.
 
+## Instalar no seu usuário
+```
+bash instalar.sh
+```
+Copia o binário para `~/.local/bin`, o ícone para `~/.local/share/icons` e cria o atalho "Instalador do Kiro" no launcher. Não precisa de root. Para desfazer: `bash remover.sh`.
+
 ## Usar
 ```
 ./kiro-install-gui

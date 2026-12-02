@@ -52,6 +52,7 @@ pub fn build(b: *std.Build) void {
     gui_mod.linkSystemLibrary("sdl3", .{});
     gui_mod.linkSystemLibrary("freetype2", .{});
     gui_mod.addAnonymousImport("font_ttf", .{ .root_source_file = b.path("assets/NotoSans-Regular.ttf") });
+    gui_mod.addAnonymousImport("icon_rgba", .{ .root_source_file = b.path("assets/icon-128.rgba") });
     for (shaders) |s| {
         const glslc = b.addSystemCommand(&.{ "glslc", "-O" });
         glslc.addFileArg(b.path(s.file));

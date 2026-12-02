@@ -65,11 +65,19 @@ pub const Platform = struct {
             const flags: u64 = c.SDL_WINDOW_RESIZABLE | c.SDL_WINDOW_HIGH_PIXEL_DENSITY;
             p.window = c.SDL_CreateWindow(title.ptr, w, h, flags) orelse return sdlFail("SDL_CreateWindow");
             _ = c.SDL_SetWindowMinimumSize(p.window, 380, 480);
+            setIcon(p.window);
             p.last_scale = p.scale();
         }
         return p;
     }
 
+    /// Ícone da janela: RGBA bruto 128x128 embutido no binário (gerado de release/kiro-install-gui.svg).
+    fn setIcon(win: ?*c.SDL_Window) void {
+        const rgba = @embedFile("icon_rgba");
+        const surf = c.SDL_CreateSurfaceFrom(128, 128, c.SDL_PIXELFORMAT_RGBA32, @constCast(@ptrCast(rgba.ptr)), 128 * 4) orelse return;
+        defer c.SDL_DestroySurface(surf);
+        _ = c.SDL_SetWindowIcon(win, surf);
+    }
     pub fn deinit(self: *Platform) void {
         if (self.window) |win| c.SDL_DestroyWindow(win);
         c.SDL_Quit();

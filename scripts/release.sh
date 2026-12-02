@@ -49,6 +49,10 @@ rm -rf "$OUT_DIR" "$TARBALL"
 mkdir -p "$OUT_DIR"
 install -m 0755 "$BIN" "$OUT_DIR/kiro-install-gui"
 install -m 0644 release/README.md "$OUT_DIR/README.md"
+install -m 0644 release/kiro-install-gui.svg "$OUT_DIR/kiro-install-gui.svg"
+install -m 0644 release/kiro-install-gui.png "$OUT_DIR/kiro-install-gui.png"
+install -m 0755 release/instalar.sh "$OUT_DIR/instalar.sh"
+install -m 0755 release/remover.sh "$OUT_DIR/remover.sh"
 
 echo "==> Gerando DEPENDENCIAS.txt..."
 {
