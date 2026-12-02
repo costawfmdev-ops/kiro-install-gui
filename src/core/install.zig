@@ -427,12 +427,14 @@ fn writeDesktopFile(io: Io, arena: Allocator, path: []const u8, bin: []const u8,
     try Dir.cwd().writeFile(io, .{ .sub_path = path, .data = data });
 }
 
-/// Decide se escrever em `install_dir` e `bin_link` exige privilégio. Procura o ancestral mais próximo
-/// que já existe e testa a permissão de escrita nele.
+/// Decide se escrever em `install_dir` e `bin_link` exige privilégio. O script apaga e recria esses
+/// caminhos (`rm -rf`, `mv`, `ln -sfn`), então o que importa é poder escrever no diretório PAI de cada
+/// um, mesmo que o conteúdo atual pertença ao usuário (caso de /opt/kiro). Se o pai ainda não existe,
+/// testa o ancestral mais próximo que existe.
 pub fn needsElevation(io: Io, install_dir: []const u8, bin_link: []const u8) bool {
-    return !canWriteNear(io, install_dir) or !canWriteNear(io, bin_link);
+    return !canWriteNear(io, std.fs.path.dirname(install_dir) orelse install_dir) or
+        !canWriteNear(io, std.fs.path.dirname(bin_link) orelse bin_link);
 }
-
 fn canWriteNear(io: Io, path: []const u8) bool {
     var p: []const u8 = path;
     while (true) {
@@ -444,6 +446,11 @@ fn canWriteNear(io: Io, path: []const u8) bool {
 }
 
 // ---------------------------------------------------------------- testes
+test "needsElevation olha o diretório pai, não o conteúdo do destino" {
+    const io = std.testing.io;
+    // /proc existe e não é gravável por usuário comum; /proc/x/y não pode ser criado em nenhum caso.
+    try std.testing.expect(needsElevation(io, "/proc/kiro", "/proc/bin/kiro"));
+}
 
 test "validateInstallDir aceita só caminhos absolutos seguros" {
     try validateInstallDir("/opt/kiro");
