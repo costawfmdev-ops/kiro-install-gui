@@ -12,9 +12,9 @@ O script pede a senha sozinho e continua como root (`sudo bash instalar.sh` tamb
 ```
 ./kiro-install-gui
 ```
-Feche o Kiro antes de instalar: o instalador recusa continuar com ele em execução. Como `/opt/kiro` pertence ao root, a janela abre sem privilégio e, ao clicar em Instalar, se relança elevada (pkexec, ou sudo com Askpass). O sistema pede a senha uma vez. Se você cancelar, a janela original mostra o erro e continua aberta.
+Feche o Kiro antes de instalar: o instalador recusa continuar com ele em execução. A janela é sempre sem privilégio e é a única janela. Consulta, download e extração rodam como o seu usuário. Como `/opt/kiro` pertence ao root, só o passo final de escrita roda como root, num processo auxiliar sem janela iniciado com pkexec (ou sudo com Askpass), e o sistema pede a senha uma vez. Se você cancelar, a janela mostra o erro e continua aberta. Nada é relançado.
 
-Rodar `./kiro-install-gui` direto desta pasta também funciona, mas a janela de senha mostra a mensagem genérica do pkexec, porque a política só vale para `/usr/local/bin/kiro-install-gui`.
+Rodar `./kiro-install-gui` direto desta pasta também funciona, mas a janela de senha do passo de escrita mostra a mensagem genérica do pkexec, porque a política só vale para `/usr/local/bin/kiro-install-gui`.
 
 Para instalar um pacote que você já baixou, arraste o `.tar.gz` para a janela.
 

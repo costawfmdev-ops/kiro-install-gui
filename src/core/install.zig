@@ -18,6 +18,24 @@ pub const Config = struct {
     tmp_base: []const u8,
     source: feed.Source = .{},
     force: bool = false,
+    /// Quando presente, a parte privilegiada (copiar, trocar, link, atalho em local protegido) é
+    /// delegada a este executor em vez de rodar neste processo.
+    applier: ?Applier = null,
+};
+
+/// O que o executor privilegiado precisa saber além de `Config`.
+pub const ApplyRequest = struct {
+    /// Pasta extraída com a raiz do aplicativo.
+    source: []const u8,
+    /// Caminho do executável relativo a `source` (e a `install_dir`).
+    bin_rel: []const u8,
+    /// O executor também deve escrever o `.desktop` (o destino dele exige privilégio).
+    with_desktop: bool,
+};
+
+pub const Applier = struct {
+    ctx: *anyopaque,
+    run: *const fn (ctx: *anyopaque, cfg: Config, req: ApplyRequest, sink: Sink) anyerror!void,
 };
 
 pub const Error = error{
@@ -27,6 +45,7 @@ pub const Error = error{
     KiroRunning,
     BinaryNotFound,
     UnsafeInstallDir,
+    UnsafeSource,
     CommandFailed,
     StatfsFailed,
     ExtractFailed,
@@ -42,6 +61,12 @@ pub fn describe(err: anyerror) []const u8 {
         error.KiroRunning => "O Kiro está em execução. Feche-o e tente de novo.",
         error.BinaryNotFound => "Não encontrei o executável 'kiro' no pacote. Nada foi alterado.",
         error.UnsafeInstallDir => "A pasta de instalação não é segura.",
+        error.UnsafeSource => "A pasta de origem da instalação não é segura.",
+        error.ElevationCancelled => "A autorização foi cancelada. Nada foi instalado.",
+        error.ElevationFailed => "Não consegui obter permissão para instalar. Nada foi instalado.",
+        error.NoElevationTool => "Não encontrei pkexec nem sudo para pedir permissão. Instale o polkit (pkexec) ou escolha uma pasta de destino do seu usuário.",
+        error.NoAskpass => "Encontrei o sudo, mas não há um auxiliar de senha gráfico. Defina SUDO_ASKPASS ou instale o polkit (pkexec).",
+        error.HelperFailed => "O processo privilegiado terminou sem informar o resultado.",
         error.CommandFailed => "Um comando de instalação falhou (permissão negada?).",
         error.ExtractFailed => "Falha ao extrair. O pacote está corrompido ou incompleto. Nada foi instalado.",
         error.HttpFailed => "Não consegui falar com o servidor do Kiro.",
@@ -142,14 +167,80 @@ fn installFrom(io: Io, arena: Allocator, cfg: Config, archive: []const u8, work:
     sink.stage(.installing);
     sink.log("Copiando para {s}", .{cfg.install_dir});
     const installed_bin = try std.fs.path.join(arena, &.{ cfg.install_dir, found.bin_rel });
-    try applyToSystem(io, arena, cfg, source_abs, installed_bin, sink);
-    sink.log("Comando: {s}", .{cfg.bin_link});
+    // Com executor, ele também escreve o atalho quando este fica em local protegido.
+    const helper_desktop = cfg.applier != null and desktopNeedsElevation(io, cfg.desktop_file);
+    if (cfg.applier) |ap| {
+        try ap.run(ap.ctx, cfg, .{ .source = source_abs, .bin_rel = found.bin_rel, .with_desktop = helper_desktop }, sink);
+    } else {
+        try applyToSystem(io, arena, cfg, source_abs, installed_bin, sink);
+        sink.log("Comando: {s}", .{cfg.bin_link});
+    }
+    if (!helper_desktop) try writeShortcut(io, arena, cfg, installed_bin, sink);
+    sink.stage(.done);
+}
 
+fn writeShortcut(io: Io, arena: Allocator, cfg: Config, installed_bin: []const u8, sink: Sink) !void {
     sink.stage(.shortcut);
     const icon = try findIcon(io, arena, cfg.install_dir) orelse installed_bin;
     try writeDesktopFile(io, arena, cfg.desktop_file, installed_bin, icon);
     sink.log("Atalho: {s}", .{cfg.desktop_file});
-    sink.stage(.done);
+}
+
+/// Parte privilegiada, executada pelo helper `--apply` (como root): copia, troca, cria o comando e,
+/// se pedido, o atalho. `validateApply` já deve ter aprovado os argumentos.
+pub fn applyPrivileged(io: Io, arena: Allocator, cfg: Config, req: ApplyRequest, sink: Sink) !void {
+    try checkKiroNotRunning(io, cfg.install_dir, sink);
+    const installed_bin = try std.fs.path.join(arena, &.{ cfg.install_dir, req.bin_rel });
+    try applyToSystem(io, arena, cfg, req.source, installed_bin, sink);
+    sink.log("Comando: {s}", .{cfg.bin_link});
+    if (req.with_desktop) try writeShortcut(io, arena, cfg, installed_bin, sink);
+}
+
+/// Caminho absoluto sem `.`, `..`, barras repetidas nem barra final: base segura para `isInside`.
+fn isCanonicalAbs(path: []const u8) bool {
+    if (!std.fs.path.isAbsolute(path) or path.len < 2 or path[path.len - 1] == '/') return false;
+    var it = std.mem.splitScalar(u8, path[1..], '/');
+    while (it.next()) |part| {
+        if (part.len == 0 or std.mem.eql(u8, part, ".") or std.mem.eql(u8, part, "..")) return false;
+    }
+    return true;
+}
+
+fn overlaps(a: []const u8, b: []const u8) bool {
+    return isInside(a, b) or isInside(b, a);
+}
+
+/// Confere os argumentos do helper privilegiado. Roda como root com valores controlados pelo usuário:
+/// recusa tudo que não for caminho canônico, origem que não seja uma pasta de verdade (nem link),
+/// executável fora da origem e sobreposição entre origem, destino, comando e atalho.
+pub fn validateApply(io: Io, cfg: Config, req: ApplyRequest) Error!void {
+    try validateInstallDir(cfg.install_dir);
+    try validateInstallDir(cfg.bin_link);
+    if (!isCanonicalAbs(cfg.install_dir) or !isCanonicalAbs(cfg.bin_link)) return Error.UnsafeInstallDir;
+    if (!isCanonicalAbs(req.source)) return Error.UnsafeSource;
+    if (req.with_desktop) {
+        try validateInstallDir(cfg.desktop_file);
+        if (!isCanonicalAbs(cfg.desktop_file)) return Error.UnsafeInstallDir;
+    }
+    const st = Dir.cwd().statFile(io, req.source, .{ .follow_symlinks = false }) catch return Error.UnsafeSource;
+    if (st.kind != .directory) return Error.UnsafeSource;
+    // Executável relativo, sem `..`, existente dentro da origem.
+    if (req.bin_rel.len == 0 or std.fs.path.isAbsolute(req.bin_rel)) return Error.UnsafeSource;
+    var it = std.mem.splitScalar(u8, req.bin_rel, '/');
+    while (it.next()) |part| {
+        if (part.len == 0 or std.mem.eql(u8, part, ".") or std.mem.eql(u8, part, "..")) return Error.UnsafeSource;
+    }
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const bin_abs = std.fmt.bufPrint(&buf, "{s}/{s}", .{ req.source, req.bin_rel }) catch return Error.UnsafeSource;
+    _ = Dir.cwd().statFile(io, bin_abs, .{ .follow_symlinks = false }) catch return Error.UnsafeSource;
+    // O swap usa `<dest>.novo` e `<dest>.antigo` e apaga os dois: a origem não pode estar neles.
+    var sbuf: [2][std.fs.max_path_bytes]u8 = undefined;
+    const novo = std.fmt.bufPrint(&sbuf[0], "{s}.novo", .{cfg.install_dir}) catch return Error.UnsafeInstallDir;
+    const antigo = std.fmt.bufPrint(&sbuf[1], "{s}.antigo", .{cfg.install_dir}) catch return Error.UnsafeInstallDir;
+    if (overlaps(req.source, cfg.install_dir) or overlaps(req.source, novo) or overlaps(req.source, antigo)) return Error.UnsafeSource;
+    if (overlaps(cfg.bin_link, cfg.install_dir) or overlaps(cfg.bin_link, novo) or overlaps(cfg.bin_link, antigo)) return Error.UnsafeInstallDir;
+    if (req.with_desktop and (overlaps(cfg.desktop_file, cfg.install_dir) or overlaps(cfg.desktop_file, novo) or overlaps(cfg.desktop_file, antigo)))
+        return Error.UnsafeInstallDir;
 }
 
 /// O destino é apagado com `rm -rf`. Exige caminho absoluto com ao menos dois níveis.
@@ -500,6 +591,10 @@ pub fn needsElevation(io: Io, install_dir: []const u8, bin_link: []const u8) boo
     return !canWriteNear(io, std.fs.path.dirname(install_dir) orelse install_dir) or
         !canWriteNear(io, std.fs.path.dirname(bin_link) orelse bin_link);
 }
+/// Escrever o `.desktop` exige privilégio (a pasta dele não é gravável pelo usuário atual)?
+pub fn desktopNeedsElevation(io: Io, desktop_file: []const u8) bool {
+    return !canWriteNear(io, std.fs.path.dirname(desktop_file) orelse desktop_file);
+}
 fn canWriteNear(io: Io, path: []const u8) bool {
     var p: []const u8 = path;
     while (true) {
@@ -581,4 +676,72 @@ test "o .desktop usa o executável e o ícone informados" {
     const s = try desktopContent(arena.allocator(), "/opt/kiro/kiro", "/opt/kiro/kiro.png");
     try std.testing.expect(std.mem.indexOf(u8, s, "Exec=/opt/kiro/kiro %F\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, s, "Icon=/opt/kiro/kiro.png\n") != null);
+}
+test "validateApply recusa origem inválida, link, sobreposição e caminhos não canônicos" {
+    const io = std.testing.io;
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", a);
+    try tmp.dir.createDirPath(io, "src");
+    try tmp.dir.writeFile(io, .{ .sub_path = "src/kiro", .data = "x", .flags = .{ .permissions = .fromMode(0o755) } });
+    try tmp.dir.writeFile(io, .{ .sub_path = "arq", .data = "x" });
+    try tmp.dir.symLink(io, "src", "lnk", .{});
+    const src = try std.fs.path.join(a, &.{ root, "src" });
+    const dest = try std.fs.path.join(a, &.{ root, "dest/kiro" });
+    const link = try std.fs.path.join(a, &.{ root, "bin/kiro" });
+    const cfg: Config = .{ .install_dir = dest, .bin_link = link, .desktop_file = "", .tmp_base = "" };
+    const ok: ApplyRequest = .{ .source = src, .bin_rel = "kiro", .with_desktop = false };
+    try validateApply(io, cfg, ok);
+    // origem: link, arquivo, relativa, inexistente
+    var r = ok;
+    r.source = try std.fs.path.join(a, &.{ root, "lnk" });
+    try std.testing.expectError(Error.UnsafeSource, validateApply(io, cfg, r));
+    r.source = try std.fs.path.join(a, &.{ root, "arq" });
+    try std.testing.expectError(Error.UnsafeSource, validateApply(io, cfg, r));
+    r.source = "src";
+    try std.testing.expectError(Error.UnsafeSource, validateApply(io, cfg, r));
+    r.source = try std.fs.path.join(a, &.{ root, "nada" });
+    try std.testing.expectError(Error.UnsafeSource, validateApply(io, cfg, r));
+    // executável: fora da origem, absoluto, inexistente
+    for ([_][]const u8{ "../arq", "/etc/passwd", "ausente", "", "./kiro" }) |bad| {
+        r = ok;
+        r.bin_rel = bad;
+        try std.testing.expectError(Error.UnsafeSource, validateApply(io, cfg, r));
+    }
+    // destino inseguro ou não canônico
+    var c = cfg;
+    c.install_dir = "/opt";
+    try std.testing.expectError(Error.UnsafeInstallDir, validateApply(io, c, ok));
+    c.install_dir = try std.fmt.allocPrint(a, "{s}/", .{dest});
+    try std.testing.expectError(Error.UnsafeInstallDir, validateApply(io, c, ok));
+    c.install_dir = try std.fmt.allocPrint(a, "{s}//x", .{root});
+    try std.testing.expectError(Error.UnsafeInstallDir, validateApply(io, c, ok));
+    // sobreposição: origem dentro do destino (e `.novo`), destino dentro da origem, link dentro do destino
+    c = cfg;
+    c.install_dir = src;
+    try std.testing.expectError(Error.UnsafeSource, validateApply(io, c, ok));
+    c.install_dir = try std.fs.path.join(a, &.{ src, "sub" });
+    try std.testing.expectError(Error.UnsafeSource, validateApply(io, c, ok));
+    c = cfg;
+    c.bin_link = try std.fs.path.join(a, &.{ src, "x" });
+    c.install_dir = try std.fs.path.join(a, &.{ root, "src" });
+    try std.testing.expectError(Error.UnsafeSource, validateApply(io, c, ok));
+    try tmp.dir.createDirPath(io, "dest/kiro.novo/app");
+    try tmp.dir.writeFile(io, .{ .sub_path = "dest/kiro.novo/app/kiro", .data = "x" });
+    r = ok;
+    r.source = try std.fs.path.join(a, &.{ root, "dest/kiro.novo/app" });
+    try std.testing.expectError(Error.UnsafeSource, validateApply(io, cfg, r));
+    c = cfg;
+    c.bin_link = try std.fs.path.join(a, &.{ dest, "bin/kiro" });
+    try std.testing.expectError(Error.UnsafeInstallDir, validateApply(io, c, ok));
+    // atalho em protegido só é validado quando o helper o escreve
+    c = cfg;
+    c.desktop_file = "relativo.desktop";
+    try validateApply(io, c, ok);
+    r = ok;
+    r.with_desktop = true;
+    try std.testing.expectError(Error.UnsafeInstallDir, validateApply(io, c, r));
 }

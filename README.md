@@ -9,7 +9,7 @@ Zig 0.17.1, SDL3, FreeType, `glslc`. O `tar` só é preciso no modo `--dev`/`--s
 
 Para instalar fora da sua pasta (`/opt/kiro`, `/usr/local/bin`) é preciso `pkexec` (polkit) ou `sudo` com um Askpass (`SUDO_ASKPASS` ou um auxiliar como `ssh-askpass`).
 
-Para instalar o programa no sistema, use `bash instalar.sh` (da pasta da release) e `bash remover.sh` para remover; os scripts pedem a senha sozinhos e `sudo bash instalar.sh` também funciona. Ambos também removem a instalação antiga por usuário (`~/.local/bin/kiro-install-gui`, atalho e ícones em `~/.local/share`), cujo atalho esconderia o do sistema. O script instala também a política do polkit (`release/kiro-install-gui.policy`), que faz a janela de senha mostrar uma mensagem clara. Rodando o binário de outro lugar, a senha é pedida com a mensagem genérica do pkexec, pois a política só casa com `/usr/local/bin/kiro-install-gui`. O relançamento elevado não usa `env`: passa o ambiente gráfico como pares `--elevated-env NOME=VALOR` (só DISPLAY, WAYLAND_DISPLAY, XDG_RUNTIME_DIR e HOME).
+Para instalar o programa no sistema, use `bash instalar.sh` (da pasta da release) e `bash remover.sh` para remover; os scripts pedem a senha sozinhos e `sudo bash instalar.sh` também funciona. Ambos também removem a instalação antiga por usuário (`~/.local/bin/kiro-install-gui`, atalho e ícones em `~/.local/share`), cujo atalho esconderia o do sistema. O script instala também a política do polkit (`release/kiro-install-gui.policy`), que faz a janela de senha mostrar uma mensagem clara. Rodando o binário de outro lugar, a senha é pedida com a mensagem genérica do pkexec, pois a política só casa com `/usr/local/bin/kiro-install-gui`. O helper de escrita não usa `env` nem recebe variáveis de ambiente (veja abaixo).
 
 ## Comandos
 ```
@@ -18,7 +18,7 @@ zig build test                 # testes do motor (16) e da interface
 zig build test-core            # só o motor, sem SDL nem GPU
 scripts/e2e.sh                 # ponta a ponta com o binário, na sandbox (sai com 77 sem GPU)
 zig build run -- --dev         # abre a janela na sandbox
-zig build run                  # abre a janela no sistema real (/opt/kiro, pede senha via pkexec ou sudo -A)
+zig build run                  # abre a janela no sistema real (/opt/kiro; só o passo final de escrita pede senha, via pkexec ou sudo -A)
 ./zig-out/bin/kiro-install-gui --help
 ```
 
@@ -65,7 +65,7 @@ Passos: `click <id>`, `drop <arquivo>`, `wait <ms>`, `wait-idle`, `shot <png>`, 
 
 ## Decisões
 - O motor não imprime: avisa pelo `Sink`. A thread de trabalho só escreve em átomos e buffers fixos, e acorda a janela com `Platform.wake`.
-- A janela sempre abre sem privilégio e consulta a versão assim. Ao clicar em "Instalar", se o destino não for gravável, o processo se relança elevado (`pkexec`, ou `sudo -A` com Askpass) com o próprio binário, os mesmos argumentos e uma opção interna de retomada (`--resume-install-release` ou `--resume-install-archive <arquivo>`). O processo elevado abre a janela e inicia a instalação sozinho. O processo sem privilégio espera: com código 0 encerra, com outro código (senha cancelada) mostra o erro e continua aberto. A senha é pedida uma vez. `DISPLAY`, `WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR` e `HOME` são repassados, e nenhum argumento passa por shell.
+- A janela é sempre sem privilégio e é a única janela. "Instalar" consulta a versão, baixa e extrai como o seu usuário, em `tmp_base`. Só o passo final de escrita (copiar para `<destino>.novo`, trocar, criar o comando, descartar a pasta antiga e, se a pasta dele também for protegida, o atalho `.desktop`) roda num helper sem janela, iniciado só quando o destino não é gravável, o processo não é root e não está na sandbox: `pkexec /caminho/kiro-install-gui --apply <origem> --bin-rel <exe> --install-dir <d> --bin-link <l> [--desktop-file <f>]` (ou `sudo -A` com Askpass no lugar de `pkexec`). Não há relançamento nem segunda janela. O helper não inicia SDL, escreve no stdout `LOG <texto>`, `OK` ou `ERR <erro>` e sai com 0 (sucesso), 1 (falha) ou 2 (argumentos inválidos). A janela lê essas linhas pelo pipe (sem shell) e as mostra no registro. Senha cancelada (pkexec 126/127) mostra a mensagem na janela, que continua aberta. Como roda como root com argumentos do usuário, o helper recusa caminhos não canônicos, origem que não seja uma pasta (ou seja um link) e sobreposição entre origem, destino, comando e atalho. Na sandbox, ou com destino gravável, o passo roda no próprio processo.
 - Nenhum `sh` nem script é usado para escrever no destino. A cópia, a troca de diretório e o link são feitos em Zig puro.
 - A cópia vai para `<destino>.novo`. A troca é `<destino>` → `<destino>.antigo`, `<destino>.novo` → `<destino>` e, por fim, a remoção de `.antigo`, tudo com `rename` no mesmo diretório. Falha em qualquer etapa desfaz o que foi feito e deixa a instalação atual como estava. Se só a remoção de `.antigo` falhar, a instalação vale e um aviso é registrado. Sobras de `.novo` e `.antigo` de execuções anteriores são removidas antes de começar.
 - O link do comando é criado como `<link>.novo` e então renomeado sobre o link final, de forma atômica. O diretório do link é criado se faltar.

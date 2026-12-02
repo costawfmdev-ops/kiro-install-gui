@@ -6,16 +6,13 @@ const install = core.install;
 const feed = core.feed;
 const sink_mod = core.sink;
 
-pub const Kind = enum { check, install_release, install_archive, relaunch };
+pub const Kind = enum { check, install_release, install_archive };
 
-/// Dados para o relançamento elevado (Kind.relaunch). Os textos precisam viver mais que o trabalho.
-pub const Relaunch = struct {
+/// Como iniciar o helper privilegiado (`--apply`). Os textos precisam viver mais que o trabalho.
+pub const Helper = struct {
     exe_path: []const u8,
-    /// Argumentos originais, sem as opções `--resume-*`.
-    args: []const []const u8,
+    sel: core.elevate.Selection,
     environ: *const core.elevate.Environ,
-    in_sandbox: bool,
-    already_root: bool,
 };
 pub const State = enum(u8) { running, done, failed, canceled };
 
@@ -34,9 +31,8 @@ pub const Job = struct {
     arena: std.heap.ArenaAllocator,
     release: ?feed.Release = null,
     archive: ?[]const u8 = null,
-    relaunch: ?Relaunch = null,
-    /// Resultado de `Kind.relaunch`, preenchido antes de `state` mudar.
-    relaunch_outcome: ?core.elevate.Outcome = null,
+    /// Presente quando o passo final de escrita deve rodar pelo helper privilegiado.
+    helper: ?Helper = null,
 
     state: std.atomic.Value(State) = .init(.running),
     stage: std.atomic.Value(sink_mod.Stage) = .init(.idle),
@@ -65,7 +61,7 @@ pub const Job = struct {
         wake_fn: *const fn (ctx: *const anyopaque) void,
         release: ?feed.Release = null,
         archive: ?[]const u8 = null,
-        relaunch: ?Relaunch = null,
+        helper: ?Helper = null,
     };
 
     pub fn start(a: Args) !*Job {
@@ -85,7 +81,7 @@ pub const Job = struct {
         const arena = job.arena.allocator();
         if (a.release) |r| job.release = .{ .version = try arena.dupe(u8, r.version), .url = try arena.dupe(u8, r.url) };
         if (a.archive) |p| job.archive = try arena.dupe(u8, p);
-        job.relaunch = a.relaunch;
+        job.helper = a.helper;
         job.thread = try std.Thread.spawn(.{}, run, .{job});
         return job;
     }
@@ -164,34 +160,34 @@ pub const Job = struct {
         return self.cancel.load(.acquire);
     }
 
+    fn helperLog(ctx: *anyopaque, text: []const u8) void {
+        onLog(ctx, text);
+    }
+    /// Passo privilegiado: roda `kiro-install-gui --apply ...` com pkexec/sudo -A e repassa as linhas
+    /// `LOG` do helper ao registro. Roda na thread do trabalho; a janela segue sem privilégio.
+    fn applyViaHelper(ctx: *anyopaque, cfg: install.Config, req: install.ApplyRequest, _: sink_mod.Sink) anyerror!void {
+        const self: *Job = @ptrCast(@alignCast(ctx));
+        const h = self.helper.?;
+        const arena = self.arena.allocator();
+        const elevate = core.elevate;
+        const argv = try elevate.buildHelperArgv(arena, h.sel, h.exe_path, try elevate.buildApplyArgs(arena, cfg, req));
+        var env = try h.environ.clone(arena);
+        if (h.sel.tool == .sudo) try env.put("SUDO_ASKPASS", h.sel.askpass.?);
+        try elevate.runHelper(self.io, argv, &env, self, helperLog);
+    }
     fn run(self: *Job) void {
         const arena = self.arena.allocator();
         const sk = self.sink();
+        var cfg = self.cfg;
+        if (self.helper != null) cfg.applier = .{ .ctx = self, .run = applyViaHelper };
         const result: anyerror!void = switch (self.kind) {
             .check => blk: {
-                const c = install.check(self.io, self.gpa, arena, self.cfg, sk) catch |e| break :blk e;
+                const c = install.check(self.io, self.gpa, arena, cfg, sk) catch |e| break :blk e;
                 self.check_result = c;
                 break :blk {};
             },
-            .install_release => install.installRelease(self.io, self.gpa, arena, self.cfg, self.release.?, sk),
-            .install_archive => install.installArchive(self.io, arena, self.cfg, self.archive.?, sk),
-            .relaunch => blk: {
-                const r = self.relaunch.?;
-                const action: core.elevate.Resume = if (self.archive) |p| .{ .install_archive = p } else .install_release;
-                self.relaunch_outcome = core.elevate.maybeRelaunch(
-                    self.io,
-                    arena,
-                    self.cfg,
-                    r.exe_path,
-                    r.args,
-                    r.environ,
-                    action,
-                    r.in_sandbox,
-                    r.already_root,
-                    core.elevate.spawnAndWait,
-                ) catch |e| break :blk e;
-                break :blk {};
-            },
+            .install_release => install.installRelease(self.io, self.gpa, arena, cfg, self.release.?, sk),
+            .install_archive => install.installArchive(self.io, arena, cfg, self.archive.?, sk),
         };
         if (result) |_| {
             self.state.store(.done, .release);

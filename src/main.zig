@@ -43,51 +43,17 @@ const usage =
     \\  --headless               sem janela (exige --script ou --shot)
     \\  -h, --help               mostra esta ajuda
     \\
-    \\opções internas (usadas pelo relançamento elevado; não use à mão):
-    \\  --resume-install-release          após abrir, consulta a versão e instala sozinho
-    \\  --resume-install-archive <path>   após abrir, instala este .tar.gz sozinho
-    \\  --elevated-env NOME=VALOR         define DISPLAY, WAYLAND_DISPLAY, XDG_RUNTIME_DIR ou HOME
-    \\                                    (outros nomes são recusados)
+    \\opções internas (usadas pelo próprio programa; não use à mão):
+    \\  --apply <origem>          helper sem janela, iniciado com pkexec/sudo -A só para o passo final
+    \\                            de escrita (copiar, trocar, comando, atalho). Exige --bin-rel,
+    \\                            --install-dir e --bin-link; --desktop-file se ele também for protegido.
+    \\                            Fala em stdout: "LOG <texto>", "OK" ou "ERR <erro>". Sai com 2 se os
+    \\                            argumentos forem inválidos e com 1 se a aplicação falhar.
+    \\  --bin-rel <caminho>       executável relativo à origem (só com --apply)
     \\
+
 ;
 
-/// Resultado de examinar um argumento como opção interna de retomada.
-const ResumeCheck = union(enum) {
-    /// O argumento não é uma opção `--resume-*`.
-    not_resume,
-    /// Opção válida; `consumed` conta os argumentos extras lidos (o caminho).
-    ok: struct { action: core.elevate.Resume, consumed: usize },
-    /// Rejeitada: o programa deve sair com `resume_exit_code` e esta mensagem.
-    rejected: []const u8,
-};
-
-const resume_exit_code: u8 = 2;
-
-/// Valida `args[i]` como opção de retomada, sem sair do processo (testável).
-fn checkResume(arena: std.mem.Allocator, args: []const []const u8, i: usize) std.mem.Allocator.Error!ResumeCheck {
-    const a = args[i];
-    if (!std.mem.startsWith(u8, a, "--resume-")) return .not_resume;
-    if (std.mem.eql(u8, a, "--resume-install-release")) {
-        return .{ .ok = .{ .action = .install_release, .consumed = 0 } };
-    }
-    if (std.mem.eql(u8, a, "--resume-install-archive")) {
-        if (i + 1 >= args.len) {
-            return .{ .rejected = "falta o caminho do .tar.gz de --resume-install-archive." };
-        }
-        return .{ .ok = .{ .action = .{ .install_archive = args[i + 1] }, .consumed = 1 } };
-    }
-    return .{ .rejected = try std.fmt.allocPrint(arena, "valor de retomada desconhecido: {s} (veja --help)", .{a}) };
-}
-
-/// Valida o valor de `--elevated-env`: `NOME=VALOR` com NOME na lista de `core.elevate.elevated_env_names`.
-/// Devolve nome e valor, ou `null` se recusado (o chamador sai com `resume_exit_code`).
-fn checkElevatedEnv(kv: []const u8) ?struct { name: []const u8, val: []const u8 } {
-    const eq = std.mem.indexOfScalar(u8, kv, '=') orelse return null;
-    for (core.elevate.elevated_env_names) |n| {
-        if (std.mem.eql(u8, kv[0..eq], n)) return .{ .name = n, .val = kv[eq + 1 ..] };
-    }
-    return null;
-}
 const Options = struct {
     sandbox: ?[]const u8 = null,
     reset: bool = false,
@@ -102,12 +68,12 @@ const Options = struct {
     script: ?[]const u8 = null,
     shot: ?[]const u8 = null,
     headless: bool = false,
-    /// Ação a iniciar sozinha quando este processo é um relançamento elevado.
-    resume_action: ?core.elevate.Resume = null,
+    /// Modo helper privilegiado sem janela: pasta de origem (`--apply`).
+    apply: ?[]const u8 = null,
+    /// Executável relativo à origem (`--bin-rel`, só com `--apply`).
+    bin_rel: ?[]const u8 = null,
 };
 
-/// libc (ligada via SDL); `std.c` não expõe setenv.
-extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int) c_int;
 fn fatal(comptime fmt: []const u8, args: anytype) noreturn {
     std.debug.print("erro: " ++ fmt ++ "\n", args);
     std.process.exit(2);
@@ -154,28 +120,18 @@ fn parseArgs(args: []const [:0]const u8, home: []const u8, arena: std.mem.Alloca
             const w = std.fmt.parseFloat(f32, v[0..x]) catch fatal("--size inválido: {s}", .{v});
             const h = std.fmt.parseFloat(f32, v[x + 1 ..]) catch fatal("--size inválido: {s}", .{v});
             o.size = .{ w, h };
-        } else if (std.mem.eql(u8, a, core.elevate.elevated_env_flag)) {
-            const kv = try value(args, &i);
-            const e = checkElevatedEnv(kv) orelse fatal("--elevated-env só aceita DISPLAY, WAYLAND_DISPLAY, XDG_RUNTIME_DIR e HOME como NOME=VALOR, recebi: {s}", .{kv});
-            // Antes de SDL/janela. libc está ligada via SDL. Nome é literal da whitelist; valor vem do argv.
-            const val_z = try arena.dupeSentinel(u8, e.val, 0);
-            const name_z = try arena.dupeSentinel(u8, e.name, 0);
-            if (setenv(name_z, val_z, 1) != 0) fatal("setenv falhou para {s}", .{e.name});
-        } else if (std.mem.startsWith(u8, a, "--resume-")) {
-            const as_slices = try arena.alloc([]const u8, args.len);
-            for (args, as_slices) |s, *d| d.* = s;
-            switch (try checkResume(arena, as_slices, i)) {
-                .ok => |r| {
-                    o.resume_action = r.action;
-                    i += r.consumed;
-                },
-                .rejected => |msg| fatal("{s}", .{msg}),
-                .not_resume => unreachable,
-            }
+        } else if (std.mem.eql(u8, a, core.elevate.apply_flag)) {
+            o.apply = try value(args, &i);
+        } else if (std.mem.eql(u8, a, core.elevate.bin_rel_flag)) {
+            o.bin_rel = try value(args, &i);
         } else {
             fatal("opção desconhecida: {s} (veja --help)", .{a});
         }
     }
+    if (o.apply != null and (o.sandbox != null or o.script != null or o.shot != null or o.headless)) {
+        fatal("--apply não combina com sandbox, --script, --shot nem --headless.", .{});
+    }
+    if (o.bin_rel != null and o.apply == null) fatal("--bin-rel só vale com --apply.", .{});
     if (o.shot != null) o.headless = true;
     if (o.headless and o.script == null and o.shot == null) fatal("--headless exige --script ou --shot.", .{});
     if (o.sandbox == null and (o.reset or o.fake_installed != null or o.slow)) {
@@ -190,6 +146,81 @@ fn value(args: []const [:0]const u8, i: *usize) ![]const u8 {
     return args[i.*];
 }
 
+/// Argumentos de `--apply` aprovados.
+const Applied = struct { cfg: core.install.Config, req: core.install.ApplyRequest };
+const ApplyCheck = union(enum) {
+    ok: Applied,
+    /// `name` é o erro enviado em `ERR <name>`; `msg` vai para o stderr.
+    rejected: struct { name: []const u8, msg: []const u8 },
+};
+
+/// Valida os argumentos do helper, que roda como root com valores controlados pelo usuário. Exige
+/// tudo explícito (sem padrões) e delega a `validateApply`. Não sai do processo (testável).
+fn checkApply(io: std.Io, o: Options) ApplyCheck {
+    const bad = struct {
+        fn f(name: []const u8, msg: []const u8) ApplyCheck {
+            return .{ .rejected = .{ .name = name, .msg = msg } };
+        }
+    }.f;
+    const source = o.apply orelse return bad("UnsafeSource", "falta a pasta de origem de --apply.");
+    const bin_rel = o.bin_rel orelse return bad("UnsafeSource", "--apply exige --bin-rel.");
+    const install_dir = o.install_dir orelse return bad("UnsafeInstallDir", "--apply exige --install-dir.");
+    const bin_link = o.bin_link orelse return bad("UnsafeInstallDir", "--apply exige --bin-link.");
+    const cfg: core.install.Config = .{
+        .install_dir = install_dir,
+        .bin_link = bin_link,
+        .desktop_file = o.desktop_file orelse "",
+        .tmp_base = "",
+    };
+    const req: core.install.ApplyRequest = .{ .source = source, .bin_rel = bin_rel, .with_desktop = o.desktop_file != null };
+    core.install.validateApply(io, cfg, req) catch |err| return bad(@errorName(err), core.install.describe(err));
+    return .{ .ok = .{ .cfg = cfg, .req = req } };
+}
+
+/// Sink do helper: transforma o registro em linhas `LOG` no stdout. Etapas e progresso ficam com a janela.
+const HelperSink = struct {
+    io: std.Io,
+    fn emit(self: *const HelperSink, kind: []const u8, msg: []const u8) void {
+        var buf: [300]u8 = undefined;
+        std.Io.File.stdout().writeStreamingAll(self.io, core.elevate.formatLine(&buf, kind, msg)) catch {};
+    }
+    fn onStage(_: *anyopaque, _: core.sink.Stage) void {}
+    fn onProgress(_: *anyopaque, _: u64, _: u64) void {}
+    fn onLog(ctx: *anyopaque, msg: []const u8) void {
+        const self: *const HelperSink = @ptrCast(@alignCast(ctx));
+        self.emit("LOG", msg);
+    }
+    fn never(_: *anyopaque) bool {
+        return false;
+    }
+};
+
+/// Modo `--apply`: sem SDL, sem janela. Escreve só o protocolo de linhas no stdout.
+fn runApply(io: std.Io, arena: std.mem.Allocator, o: Options) noreturn {
+    var hs: HelperSink = .{ .io = io };
+    switch (checkApply(io, o)) {
+        .rejected => |r| {
+            hs.emit("ERR", r.name);
+            fatal("--apply: {s}", .{r.msg});
+        },
+        .ok => |a| {
+            const sink: core.sink.Sink = .{
+                .ctx = &hs,
+                .stage_fn = HelperSink.onStage,
+                .progress_fn = HelperSink.onProgress,
+                .log_fn = HelperSink.onLog,
+                .cancelled_fn = HelperSink.never,
+            };
+            core.install.applyPrivileged(io, arena, a.cfg, a.req, sink) catch |err| {
+                hs.emit("ERR", @errorName(err));
+                std.process.exit(1);
+            };
+            std.Io.File.stdout().writeStreamingAll(io, "OK\n") catch {};
+            std.process.exit(0);
+        },
+    }
+}
+
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const arena = init.arena.allocator();
@@ -197,6 +228,7 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     const home = init.environ_map.get("HOME") orelse fatal("variável HOME não definida.", .{});
     const o = try parseArgs(args[1..], home, arena);
+    if (o.apply != null) runApply(io, arena, o);
 
     // ---- Configuração do instalador: sandbox ou sistema de verdade.
     var cfg: core.install.Config = undefined;
@@ -250,28 +282,15 @@ pub fn main(init: std.process.Init) !void {
     defer scene.deinit();
     var ui = draw.Ui.init(gpa, &scene, &ts);
     defer ui.deinit();
-    var app = app_mod.App.init(gpa, io, &plat, &ui, cfg, o.sandbox, o.resume_action);
+    var app = app_mod.App.init(gpa, io, &plat, &ui, cfg, o.sandbox);
     defer app.deinit();
-    // Relançamento elevado ao clicar em instalar. Fica ligado só fora da sandbox e de um processo já retomado.
-    if (o.resume_action == null) {
-        var orig: std.ArrayList([]const u8) = .empty;
-        // Sem `--elevated-env NOME=VALOR`: o relançamento os acrescenta, e não podem duplicar.
-        var k: usize = 1;
-        while (k < args.len) : (k += 1) {
-            if (std.mem.eql(u8, args[k], core.elevate.elevated_env_flag)) {
-                k += 1;
-                continue;
-            }
-            try orig.append(arena, args[k]);
-        }
-        app.relaunch = .{
-            .exe_path = try std.process.executablePathAlloc(io, arena),
-            .args = orig.items,
-            .environ = init.environ_map,
-            .in_sandbox = o.sandbox != null,
-            .already_root = std.os.linux.geteuid() == 0,
-        };
-    }
+    // A janela nunca ganha privilégio: o passo final de escrita roda num helper (`--apply`) com
+    // pkexec/sudo -A, só quando o destino exige. Na sandbox tudo roda neste processo.
+    app.elevation = .{
+        .exe_path = try std.process.executablePathAlloc(io, arena),
+        .environ = init.environ_map,
+        .already_root = std.os.linux.geteuid() == 0,
+    };
     app.startCheck();
 
     var events: std.ArrayList(platform.Event) = .empty;
@@ -409,38 +428,53 @@ pub fn main(init: std.process.Init) !void {
     if (exit_code != 0) std.process.exit(exit_code);
 }
 
-test "checkResume aceita as opções internas e rejeita o resto" {
+test "--apply: parseArgs guarda origem e --bin-rel; checkApply valida" {
+    const io = std.testing.io;
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
-    const arena = arena_state.allocator();
-
-    try std.testing.expect((try checkResume(arena, &.{"--dev"}, 0)) == .not_resume);
-
-    const rel = try checkResume(arena, &.{"--resume-install-release"}, 0);
-    try std.testing.expect(rel.ok.action == .install_release and rel.ok.consumed == 0);
-
-    const arc = try checkResume(arena, &.{ "--resume-install-archive", "/tmp/k.tar.gz" }, 0);
-    try std.testing.expectEqualStrings("/tmp/k.tar.gz", arc.ok.action.install_archive);
-    try std.testing.expectEqual(@as(usize, 1), arc.ok.consumed);
-
-    const missing = try checkResume(arena, &.{"--resume-install-archive"}, 0);
-    try std.testing.expect(std.mem.indexOf(u8, missing.rejected, "caminho") != null);
-
-    const unknown = try checkResume(arena, &.{"--resume-foo"}, 0);
-    try std.testing.expect(std.mem.indexOf(u8, unknown.rejected, "--resume-foo") != null);
-    try std.testing.expectEqual(@as(u8, 2), resume_exit_code);
+    const a = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", a);
+    try tmp.dir.createDirPath(io, "src");
+    try tmp.dir.writeFile(io, .{ .sub_path = "src/kiro", .data = "x" });
+    try tmp.dir.symLink(io, "src", "lnk", .{});
+    const src = try std.fs.path.join(a, &.{ root, "src" });
+    const dest = try std.fs.path.join(a, &.{ root, "d/kiro" });
+    const link = try std.fs.path.join(a, &.{ root, "b/kiro" });
+    const argv = [_][:0]const u8{ "--apply", try a.dupeSentinel(u8, src, 0), "--bin-rel", "kiro", "--install-dir", try a.dupeSentinel(u8, dest, 0), "--bin-link", try a.dupeSentinel(u8, link, 0) };
+    var o = try parseArgs(&argv, "/home/x", a);
+    try std.testing.expectEqualStrings(src, o.apply.?);
+    try std.testing.expectEqualStrings("kiro", o.bin_rel.?);
+    try std.testing.expect(!o.headless and o.sandbox == null);
+    const ok = checkApply(io, o);
+    try std.testing.expect(ok == .ok and !ok.ok.req.with_desktop);
+    // falta argumento
+    var m = o;
+    m.bin_rel = null;
+    try std.testing.expect(checkApply(io, m) == .rejected);
+    m = o;
+    m.install_dir = null;
+    try std.testing.expect(checkApply(io, m) == .rejected);
+    m = o;
+    m.bin_link = null;
+    try std.testing.expect(checkApply(io, m) == .rejected);
+    // origem relativa, link simbólico, destino em /opt
+    m = o;
+    m.apply = "src";
+    try std.testing.expectEqualStrings("UnsafeSource", checkApply(io, m).rejected.name);
+    m.apply = try std.fs.path.join(a, &.{ root, "lnk" });
+    try std.testing.expectEqualStrings("UnsafeSource", checkApply(io, m).rejected.name);
+    m = o;
+    m.install_dir = "/opt";
+    try std.testing.expectEqualStrings("UnsafeInstallDir", checkApply(io, m).rejected.name);
+    // atalho pedido entra no pedido
+    o.desktop_file = "/usr/share/applications/kiro.desktop";
+    try std.testing.expect(checkApply(io, o).ok.req.with_desktop);
+    o.desktop_file = "relativo.desktop";
+    try std.testing.expectEqualStrings("UnsafeInstallDir", checkApply(io, o).rejected.name);
 }
 
-test "checkElevatedEnv só aceita a whitelist" {
-    const ok = checkElevatedEnv("DISPLAY=:0").?;
-    try std.testing.expectEqualStrings("DISPLAY", ok.name);
-    try std.testing.expectEqualStrings(":0", ok.val);
-    try std.testing.expectEqualStrings("a=b", checkElevatedEnv("HOME=a=b").?.val);
-    try std.testing.expect(checkElevatedEnv("LD_PRELOAD=/x.so") == null);
-    try std.testing.expect(checkElevatedEnv("DISPLAYX=1") == null);
-    try std.testing.expect(checkElevatedEnv("DISPLAY") == null);
-    try std.testing.expect(checkElevatedEnv("=x") == null);
-}
 test {
     _ = script_mod;
     _ = @import("ui/draw.zig");
