@@ -1,0 +1,1894 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyNTYiIGhlaWdodD0iMjU2IiB2aWV3Qm94PSIwIDAgMjU2IDI1NiI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImZ1bmRvIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzhlNGVjNiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM0YjFkOGYiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxyZWN0IHg9IjgiIHk9IjgiIHdpZHRoPSIyNDAiIGhlaWdodD0iMjQwIiByeD0iNTYiIGZpbGw9InVybCgjZnVuZG8pIi8+CiAgPGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPgogICAgPHBhdGggZD0iTTEyOCA1MiBWMTUwIi8+CiAgICA8cGF0aCBkPSJNODQgMTEwIEwxMjggMTU0IEwxNzIgMTEwIi8+CiAgICA8cGF0aCBkPSJNNzAgMTg4IEgxODYiLz4KICA8L2c+Cjwvc3ZnPgo=">
+<title>Aprendendo Zig na prática com o kiro-install-gui</title>
+<style>
+:root{
+  --bg:#0f1117;--panel:#171a23;--panel2:#1d2130;--line:#2a3042;--text:#e6e8ef;--dim:#a2a8ba;--faint:#6d7488;
+  --accent:#9b6bff;--accent2:#c4a8ff;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171;--info:#60a5fa;
+  --code-bg:#0b0d13;--k:#c792ea;--s:#a5d6a7;--c:#6d7488;--n:#f78c6c;--b:#82aaff;--t:#ffcb6b;
+  --sidebar:300px;
+}
+html[data-theme="light"]{
+  --bg:#fafafc;--panel:#ffffff;--panel2:#f1f2f8;--line:#d9dce8;--text:#1b1e2b;--dim:#4d5470;--faint:#8087a0;
+  --accent:#6d3fd9;--accent2:#5a2fc0;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#1d4ed8;
+  --code-bg:#f4f5fa;--k:#7c3aed;--s:#166534;--c:#7b8199;--n:#c2410c;--b:#1d4ed8;--t:#92400e;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent2)}
+code,pre{font-family:ui-monospace,"JetBrains Mono","Fira Code",Menlo,Consolas,monospace}
+:not(pre)>code{background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:.05em .35em;font-size:.88em}
+.layout{display:grid;grid-template-columns:var(--sidebar) minmax(0,1fr);min-height:100vh}
+nav#toc{position:sticky;top:0;height:100vh;overflow:auto;padding:20px 14px 40px;border-right:1px solid var(--line);background:var(--panel);font-size:14px}
+nav#toc .brand{font-weight:700;font-size:15px;margin:0 6px 4px}
+nav#toc .sub{color:var(--faint);font-size:12px;margin:0 6px 14px}
+nav#toc a{display:block;text-decoration:none;color:var(--dim);padding:3px 8px;border-radius:6px;line-height:1.35}
+nav#toc a.l2{margin-top:10px;font-weight:600;color:var(--text)}
+nav#toc a.l3{padding-left:20px;font-size:13px}
+nav#toc a:hover{background:var(--panel2)}
+nav#toc a.active{background:var(--panel2);color:var(--accent2)}
+.tools{display:flex;gap:6px;margin:0 6px 12px}
+.tools button{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:5px 8px;cursor:pointer;font-size:12px}
+.progress{position:fixed;top:0;left:0;height:3px;background:var(--accent);width:0;z-index:50}
+main{min-width:0;padding:0 clamp(18px,4vw,56px) 80px;max-width:980px;width:100%}
+header.hero{padding:56px 0 28px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.hero .tag{display:inline-block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent2);border:1px solid var(--line);padding:2px 10px;border-radius:99px}
+.hero h1{font-size:clamp(28px,4.4vw,42px);line-height:1.15;margin:14px 0 12px}
+.hero p{color:var(--dim);font-size:18px;max-width:46em;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.meta span{font-size:13px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px;color:var(--dim)}
+h2{font-size:28px;margin:64px 0 8px;padding-top:12px;border-top:1px solid var(--line)}
+h2 .n{color:var(--accent2);margin-right:8px}
+h3{font-size:21px;margin:44px 0 6px}
+h4{font-size:16px;margin:22px 0 4px;color:var(--accent2);text-transform:uppercase;letter-spacing:.04em}
+p,li{max-width:46em}
+.lead{font-size:18px;color:var(--dim)}
+.callout{border:1px solid var(--line);border-left:4px solid var(--info);background:var(--panel);border-radius:8px;padding:12px 16px;margin:16px 0;max-width:50em}
+.callout>b:first-child{display:block;font-size:12px;letter-spacing:.07em;text-transform:uppercase;margin-bottom:2px}
+.callout p{margin:6px 0}
+.callout.concept{border-left-color:var(--info)}.callout.concept>b:first-child{color:var(--info)}
+.callout.why{border-left-color:var(--ok)}.callout.why>b:first-child{color:var(--ok)}
+.callout.trap{border-left-color:var(--bad)}.callout.trap>b:first-child{color:var(--bad)}
+.callout.note{border-left-color:var(--warn)}.callout.note>b:first-child{color:var(--warn)}
+.callout.try{border-left-color:var(--accent)}.callout.try>b:first-child{color:var(--accent2)}
+figure.code{margin:14px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--code-bg)}
+figure.code figcaption{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 12px;background:var(--panel);border-bottom:1px solid var(--line);font:12px ui-monospace,Menlo,monospace;color:var(--faint)}
+figure.code pre{margin:0;padding:12px 14px;overflow:auto;font-size:13px;line-height:1.55;tab-size:4}
+button.copy{background:transparent;color:var(--dim);border:1px solid var(--line);border-radius:6px;font-size:11px;padding:2px 8px;cursor:pointer}
+button.copy:hover{color:var(--text)}
+.tk{color:var(--k)}.ts{color:var(--s)}.tc{color:var(--c);font-style:italic}.tn{color:var(--n)}.tb{color:var(--b)}.tt{color:var(--t)}
+.watch{margin:6px 0 18px;padding-left:1.2em}
+.watch li{margin:3px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+@media(max-width:760px){.grid2{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.card h4{margin-top:4px}
+.card.prob{border-top:3px solid var(--bad)}.card.sol{border-top:3px solid var(--ok)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:14px 0;display:block;overflow:auto}
+th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+th{background:var(--panel2)}
+td code{white-space:nowrap}
+details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 14px;margin:10px 0;max-width:50em}
+details summary{cursor:pointer;font-weight:600;color:var(--accent2)}
+svg.diagram{width:100%;height:auto;max-width:900px;margin:14px 0;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+svg text{fill:var(--text);font:13px system-ui,sans-serif}
+svg .dim{fill:var(--dim);font-size:11.5px}
+svg .box{fill:var(--panel2);stroke:var(--line);stroke-width:1.2}
+svg .hl{fill:none;stroke:var(--accent);stroke-width:1.6}
+svg .okb{fill:none;stroke:var(--ok);stroke-width:1.6}
+svg .badb{fill:none;stroke:var(--bad);stroke-width:1.6}
+svg .arrow{stroke:var(--dim);stroke-width:1.4;fill:none;marker-end:url(#ah)}
+svg .arrow.dash{stroke-dasharray:5 4}
+.steps{counter-reset:s;list-style:none;padding:0;margin:16px 0}
+.steps>li{counter-increment:s;position:relative;padding:8px 12px 8px 52px;border:1px solid var(--line);background:var(--panel);border-radius:10px;margin:8px 0;max-width:52em}
+.steps>li::before{content:counter(s);position:absolute;left:12px;top:9px;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;display:grid;place-items:center;font-size:14px}
+.steps b{color:var(--accent2)}
+.quiz .q{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:12px 0;max-width:50em}
+.quiz .q p{margin:0 0 8px;font-weight:600}
+.quiz label{display:block;padding:5px 8px;border-radius:6px;cursor:pointer}
+.quiz label:hover{background:var(--panel2)}
+.quiz .fb{margin-top:8px;font-size:14px;display:none}
+.quiz .fb.ok{color:var(--ok);display:block}.quiz .fb.bad{color:var(--bad);display:block}
+#score{font-weight:700;color:var(--accent2)}
+.kbd{font:12px ui-monospace,monospace;background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px}
+footer{margin-top:70px;padding-top:18px;border-top:1px solid var(--line);color:var(--faint);font-size:13px}
+#menu{display:none}
+@media(max-width:980px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  nav#toc{position:fixed;left:0;top:0;width:min(86vw,320px);z-index:40;transform:translateX(-102%);transition:transform .2s}
+  nav#toc.open{transform:none;box-shadow:0 0 40px #0008}
+  #menu{display:block;position:fixed;right:14px;bottom:14px;z-index:45;background:var(--accent);color:#fff;border:0;border-radius:99px;padding:10px 16px;font-weight:600;cursor:pointer}
+}
+@media print{nav#toc,#menu,.progress,button.copy,.tools{display:none!important}.layout{display:block}main{max-width:none}details{break-inside:avoid}details[open] summary~*{display:block}}
+</style>
+</head>
+<body>
+<div class="progress" id="bar"></div>
+<button id="menu" type="button" aria-label="Abrir sumário">Sumário</button>
+<div class="layout">
+<nav id="toc" aria-label="Sumário">
+  <div class="brand">Zig na prática</div>
+  <div class="sub">kiro-install-gui · commit 5272fe1</div>
+  <div class="tools"><button type="button" id="theme">Tema claro/escuro</button></div>
+  <a class="l2" href="#como-ler">0 · Como usar este guia</a>
+<a class="l3" href="#ler-ordem">Ordem de leitura sugerida</a>
+<a class="l2" href="#mapa">1 · Mapa do projeto</a>
+<a class="l2" href="#fluxo">2 · O que acontece quando você clica em “Instalar”</a>
+<a class="l2" href="#zig">A · Zig na prática</a>
+<a class="l3" href="#a-build">A1 · O build é código Zig (build.zig)</a>
+<a class="l3" href="#a-tipos">A2 · Enums, uniões marcadas e structs</a>
+<a class="l3" href="#a-erros">A3 · Erros são valores</a>
+<a class="l3" href="#a-opcionais">A4 · Opcionais: ?T, orelse, if (x) |v|</a>
+<a class="l3" href="#a-memoria">A5 · Memória explícita: alocadores, arena e buffers na pilha</a>
+<a class="l3" href="#a-slices">A6 · Slices, strings e a biblioteca std.mem</a>
+<a class="l3" href="#a-comptime">A7 · comptime, anytype e inline for</a>
+<a class="l3" href="#a-interface">A8 · Interfaces sem herança: ponteiro de contexto + funções</a>
+<a class="l3" href="#a-threads">A9 · Threads e átomos</a>
+<a class="l3" href="#a-layout">A10 · Layout de memória e chamadas de sistema</a>
+<a class="l3" href="#a-io">A11 · Arquivos e diretórios com std.Io</a>
+<a class="l3" href="#a-c">A12 · Falando com C: SDL3 e FreeType</a>
+<a class="l3" href="#a-testes">A13 · Testes embutidos no código</a>
+<a class="l2" href="#eng">B · Técnicas de engenharia que resolvem problemas reais</a>
+<a class="l3" href="#b-sandbox">B1 · Sandbox: um mundo inteiro de mentira</a>
+<a class="l3" href="#b-motor">B2 · Motor sem interface (inversão de dependência)</a>
+<a class="l3" href="#b-ui-thread">B3 · Janela responsiva sem gastar CPU parada</a>
+<a class="l3" href="#b-atomica">B4 · Instalação atômica com rollback</a>
+<a class="l3" href="#b-privilegio">B5 · Separação de privilégio: janela comum, helper root</a>
+<a class="l3" href="#b-confianca">B6 · Confiança zero: validar antes de causar efeito</a>
+<a class="l3" href="#b-download">B7 · Download em streaming, cancelável e com progresso</a>
+<a class="l3" href="#b-ui">B8 · Interface em modo imediato, desenhada na GPU</a>
+<a class="l3" href="#b-headless">B9 · Testar a interface sem humano e sem tela</a>
+<a class="l3" href="#b-release">B10 · Release com portões de qualidade</a>
+<a class="l3" href="#b-detalhes">B11 · Catálogo de decisões pequenas</a>
+<a class="l2" href="#cola">3 · Cola rápida: construção de Zig → exemplo do projeto</a>
+<a class="l2" href="#pratica">4 · Pratique</a>
+<a class="l3" href="#projetos">Mini-projetos guiados</a>
+<a class="l3" href="#quiz">Quiz</a>
+<a class="l2" href="#proximos">5 · Para continuar</a>
+</nav>
+<main>
+
+<header class="hero" id="topo">
+  <span class="tag">Guia didático · Zig 0.17.1</span>
+  <h1>Aprenda Zig lendo um instalador de verdade</h1>
+  <p>O <code>kiro-install-gui</code> baixa, valida e instala o Kiro IDE no Linux, desenha a própria janela na GPU e pede senha de administrador sem rodar a janela como root. Este guia usa o código desse projeto para ensinar a linguagem e as técnicas de engenharia que resolvem cada problema.</p>
+  <div class="meta">
+    <span>≈ 5,8 mil linhas (Zig, GLSL, shell e docs)</span>
+    <span>Sem dependências Zig externas (<code>.dependencies = .{}</code>)</span>
+    <span>SDL3 + FreeType via C interop</span>
+    <span>Todo trecho de código vem do repositório</span>
+  </div>
+</header>
+
+<section id="como-usar">
+<h2 id="como-ler"><span class="n">0</span>Como usar este guia</h2>
+<p class="lead">Cada tópico segue a mesma ordem: o <b>problema</b>, o <b>código real</b> que o resolve, o que observar nele e um <b>exercício</b>. Os blocos de código mostram o arquivo e as linhas de origem na legenda.</p>
+
+<div class="grid2">
+  <div class="card"><h4>Parte A · Zig</h4><p>Linguagem: build, tipos, erros, opcionais, memória, comptime, threads, C interop e testes. Cada conceito aparece em código que roda em produção neste projeto.</p></div>
+  <div class="card"><h4>Parte B · Engenharia</h4><p>Técnicas: sandbox, instalação atômica, separação de privilégio, validação contra entrada hostil, UI em modo imediato, testes sem janela e empacotamento.</p></div>
+</div>
+
+<div class="callout note"><b>Antes de começar</b>
+<p><b>Versão.</b> O projeto exige Zig <code>0.17.1</code> (<code>build.zig.zon</code>). Zig ainda não é 1.0, e a biblioteca padrão muda entre versões. Neste código, I/O de arquivos recebe um parâmetro <code>io: std.Io</code>, e <code>main</code> recebe <code>std.process.Init</code>. Tutoriais mais antigos usam outras formas (por exemplo <code>std.fs.cwd()</code>), então use a documentação da versão que você instalou.</p>
+<p><b>Limite desta análise.</b> Li o código-fonte e os scripts, mas o ambiente onde gerei este guia não tem o compilador Zig. Eu não compilei o projeto nem rodei os testes. Os trechos são extraídos automaticamente dos arquivos, então refletem o commit <code>5272fe1</code>. As afirmações sobre comportamento vêm da leitura do código, dos testes e do README do projeto.</p></div>
+
+<h3 id="ler-ordem">Ordem de leitura sugerida</h3>
+<ol>
+  <li>Seção 1 (mapa) e seção 2 (o fluxo de uma instalação) para ter o quadro geral.</li>
+  <li>Parte A em ordem, ou direto no tópico que você quer aprender.</li>
+  <li>Parte B por problema. Cada tópico tem a tabela “o que dá errado sem isso”.</li>
+  <li>Exercícios e quiz, no fim.</li>
+</ol>
+</section>
+
+<section id="mapa-sec">
+<h2 id="mapa"><span class="n">1</span>Mapa do projeto</h2>
+<p class="lead">O projeto é um executável só, dividido em três camadas com dependências em uma direção: <b>ui</b> e <b>app</b> usam o <b>core</b>, mas o <b>core</b> não conhece ninguém.</p>
+
+<svg class="diagram" viewBox="0 0 900 420" role="img" aria-label="Camadas do projeto">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a90a8"/></marker></defs>
+  <rect class="box" x="20" y="20" width="860" height="60" rx="10"/>
+  <text x="40" y="46" font-weight="700">src/main.zig</text>
+  <text class="dim" x="40" y="66">argumentos · laço de quadros · modo --apply (helper) · roteiro de testes · captura PNG</text>
+
+  <rect class="box" x="20" y="110" width="420" height="150" rx="10"/><rect class="hl" x="20" y="110" width="420" height="150" rx="10"/>
+  <text x="40" y="136" font-weight="700">src/app — estado da tela</text>
+  <text class="dim" x="40" y="160">app.zig  estado, banner, botões, pintura</text>
+  <text class="dim" x="40" y="180">job.zig  thread de trabalho + átomos + log fixo</text>
+  <text class="dim" x="40" y="200">script.zig  passos: click, wait-idle, shot…</text>
+  <text class="dim" x="40" y="232">Conhece core e ui.</text>
+
+  <rect class="box" x="460" y="110" width="420" height="150" rx="10"/><rect class="hl" x="460" y="110" width="420" height="150" rx="10"/>
+  <text x="480" y="136" font-weight="700">src/ui — desenho</text>
+  <text class="dim" x="480" y="160">platform  SDL3: janela, eventos, wake</text>
+  <text class="dim" x="480" y="180">gpu  SDL_GPU: 3 pipelines + atlas</text>
+  <text class="dim" x="480" y="200">scene  listas de quads, glifos, malhas</text>
+  <text class="dim" x="480" y="220">text  FreeType → atlas · draw  botões, barra</text>
+  <text class="dim" x="480" y="240">png  captura de tela</text>
+
+  <rect class="box" x="20" y="290" width="860" height="110" rx="10"/><rect class="okb" x="20" y="290" width="860" height="110" rx="10"/>
+  <text x="40" y="316" font-weight="700">src/core — motor (só std, sem SDL, sem janela, sem print)</text>
+  <text class="dim" x="40" y="340">feed  versão e download · install  validar, extrair, copiar, trocar · elevate  helper com pkexec/sudo</text>
+  <text class="dim" x="40" y="360">sandbox  mundo de mentira para testes · sink  canal de avisos (Stage, progresso, log, cancelar)</text>
+  <text class="dim" x="40" y="382">Testável com <tspan font-family="monospace">zig build test-core</tspan>, sem GPU.</text>
+
+  <path class="arrow" d="M230 262 L230 288"/><path class="arrow" d="M670 82 L670 108"/><path class="arrow" d="M230 82 L230 108"/>
+  <path class="arrow dash" d="M440 185 L460 185"/>
+</svg>
+
+<table>
+<tr><th>Arquivo</th><th>Responsabilidade</th><th>Linhas</th></tr>
+<tr><td><code>build.zig</code> / <code>.zon</code></td><td>Grafo de build: módulos, C interop, shaders embutidos, passos de teste.</td><td>78 / 8</td></tr>
+<tr><td><code>src/core/install.zig</code></td><td>Validar pacote, espaço, processos; extrair; copiar; trocar diretório e link; atalho <code>.desktop</code>.</td><td>747</td></tr>
+<tr><td><code>src/core/elevate.zig</code></td><td>Escolher pkexec/sudo, montar argv, protocolo de linhas, classificar resultado.</td><td>352</td></tr>
+<tr><td><code>src/core/feed.zig</code></td><td>Ler metadados (JSON), comparar versões, baixar em blocos.</td><td>278</td></tr>
+<tr><td><code>src/core/sandbox.zig</code></td><td>Servidor, pacote e destino falsos dentro de uma pasta.</td><td>275</td></tr>
+<tr><td><code>src/core/sink.zig</code></td><td>Interface de eventos do motor (etapa, progresso, log, cancelamento).</td><td>68</td></tr>
+<tr><td><code>src/app/job.zig</code></td><td>Thread de trabalho e comunicação com a janela por átomos.</td><td>200</td></tr>
+<tr><td><code>src/app/app.zig</code></td><td>Estado e telas; decide se precisa do helper privilegiado.</td><td>519</td></tr>
+<tr><td><code>src/main.zig</code></td><td>Argumentos, laço de quadros, modo <code>--apply</code>, roteiro, captura.</td><td>483</td></tr>
+<tr><td><code>src/ui/*</code></td><td>Plataforma, GPU, cena, texto, PNG, widgets.</td><td>≈ 2160</td></tr>
+<tr><td><code>shaders/*.vert|frag</code></td><td>GLSL compilado para SPIR-V pelo <code>glslc</code> durante o build.</td><td>6 arquivos</td></tr>
+<tr><td><code>scripts/e2e.sh</code>, <code>release.sh</code>; <code>release/*</code></td><td>Teste ponta a ponta, empacotamento, instalador do instalador, política polkit.</td><td>—</td></tr>
+</table>
+</section>
+
+<section id="fluxo-sec">
+<h2 id="fluxo"><span class="n">2</span>O que acontece quando você clica em “Instalar”</h2>
+<p class="lead">Seguir um clique do início ao fim mostra onde cada técnica entra. Os nomes entre parênteses são as funções reais.</p>
+<ol class="steps">
+  <li><b>Clique.</b> O botão foi registrado no quadro anterior com um id (<code>"install"</code>). <code>Ui.event</code> só considera clique se o mouse foi apertado e solto sobre o mesmo id. <code>App.update</code> recebe o id e chama <code>startInstall</code>.</li>
+  <li><b>Decisão de privilégio.</b> <code>chooseHelper</code> pergunta se o diretório pai de <code>/opt/kiro</code> e de <code>/usr/local/bin/kiro</code> é gravável. Se não for, não está na sandbox e o processo não é root, escolhe <code>pkexec</code> ou <code>sudo -A</code>. Se não achar nenhum, avisa <i>antes</i> de baixar 400 MB.</li>
+  <li><b>Thread de trabalho.</b> <code>Job.start</code> cria a thread. A janela continua desenhando. A thread escreve em átomos e acorda a janela com <code>Platform.wake</code>.</li>
+  <li><b>Pré-condições baratas primeiro.</b> <code>validateInstallDir</code>, depois <code>checkKiroNotRunning</code> (varre <code>/proc/*/exe</code>) <i>antes</i> do download.</li>
+  <li><b>Download.</b> <code>feed.download</code> só aceita URL com o prefixo confiável, exige <code>Content-Length</code>, chama a checagem de espaço (4× o tamanho) e copia em blocos de até 1 MiB, olhando o cancelamento a cada bloco.</li>
+  <li><b>Extração em Zig puro.</b> gzip + tar de <code>std</code> para uma pasta temporária do usuário. Pacote corrompido falha aqui, com o destino intacto.</li>
+  <li><b>Procura do executável.</b> <code>findBinary</code> acha <code>kiro</code> e a raiz do aplicativo (a pasta com <code>resources/</code>).</li>
+  <li><b>Ponto sem volta.</b> A etapa <code>.installing</code> marca <code>point_of_no_return</code>; a partir daí o botão Cancelar some.</li>
+  <li><b>Escrita final.</b> Se precisa de privilégio, a thread inicia <code>pkexec kiro-install-gui --apply …</code>; o helper revalida tudo como root e executa <code>applyToSystem</code>. Senão, roda no próprio processo.</li>
+  <li><b>Troca atômica.</b> Copia para <code>/opt/kiro.novo</code>, renomeia <code>/opt/kiro → /opt/kiro.antigo</code>, <code>.novo → /opt/kiro</code>, troca o link do comando, apaga <code>.antigo</code>. Falha em qualquer ponto desfaz.</li>
+  <li><b>Atalho e relatório.</b> Escreve o <code>.desktop</code>, a thread muda o estado para <code>done</code>, <code>installFinished</code> mostra o aviso e dispara nova consulta de versão.</li>
+</ol>
+</section>
+
+<section id="parte-a">
+<h2 id="zig"><span class="n">A</span>Zig na prática</h2>
+<p class="lead">Treze tópicos. Em cada um, o conceito aparece primeiro num trecho real do projeto.</p>
+
+<!-- ============ A1 ============ -->
+<h3 id="a-build">A1 · O build é código Zig (<code>build.zig</code>)</h3>
+<p>Em Zig, o sistema de build é um programa Zig comum. <code>zig build</code> compila seu <code>build.zig</code>, executa a função <code>build</code> e ela descreve um grafo de passos (compilar, rodar, testar). Não há Makefile, CMake nem linguagem de configuração separada.</p>
+
+<h4>Problema</h4>
+<p>O instalador precisa de dois binários lógicos diferentes: um <b>motor</b> testável sem SDL e uma <b>interface</b> que depende de SDL, FreeType e shaders compilados. Os shaders, a fonte e o ícone devem viajar <i>dentro</i> do executável.</p>
+
+<h4>Código real</h4>
+<figure class="code"><figcaption><span>build.zig:14-33</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="build.zig">    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseSafe });
+    const strip = b.option(bool, &quot;strip&quot;, &quot;Remove os símbolos de depuração do binário&quot;);
+
+    // Motor: só `std`. Testável sem SDL, sem GPU e sem janela.
+    const core = b.createModule(.{
+        .root_source_file = b.path(&quot;src/core/core.zig&quot;),
+        .target = target,
+        .optimize = optimize,
+        .strip = strip,
+    });
+
+    // GUI: SDL3 (janela e entrada) + SDL_GPU (desenho) + FreeType (texto). Sem DOM, sem CSS, sem Skia nem Cairo.
+    const wf = b.addWriteFiles();
+    const header = wf.add(&quot;c.h&quot;,
+        \\#include &lt;SDL3/SDL.h&gt;
+        \\#include &lt;ft2build.h&gt;
+        \\#include FT_FREETYPE_H
+        \\
+    );</code></pre></figure>
+<ul class="watch">
+<li><code>b.createModule</code> cria o módulo <code>core</code> só com <code>std</code>. Por isso <code>zig build test-core</code> roda sem GPU.</li>
+<li><code>.preferred_optimize_mode = .ReleaseSafe</code>: o padrão do projeto mantém as checagens de estouro e de limites de array ligadas, mesmo otimizado.</li>
+<li><code>b.addWriteFiles()</code> escreve, durante o build, um cabeçalho C com os <code>#include</code> de SDL e FreeType. No bloco seguinte, <code>b.addTranslateC</code> converte esse cabeçalho em um módulo Zig, o que torna possível <code>@import("c")</code> (tópico A12).</li>
+</ul>
+
+<figure class="code"><figcaption><span>build.zig:34-62</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="build.zig">    const translate = b.addTranslateC(.{
+        .root_source_file = header,
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    translate.linkSystemLibrary(&quot;sdl3&quot;, .{});
+    translate.linkSystemLibrary(&quot;freetype2&quot;, .{});
+
+    const gui_mod = b.createModule(.{
+        .root_source_file = b.path(&quot;src/main.zig&quot;),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .strip = strip,
+    });
+    gui_mod.addImport(&quot;c&quot;, translate.createModule());
+    gui_mod.addImport(&quot;core&quot;, core);
+    gui_mod.linkSystemLibrary(&quot;sdl3&quot;, .{});
+    gui_mod.linkSystemLibrary(&quot;freetype2&quot;, .{});
+    gui_mod.addAnonymousImport(&quot;font_ttf&quot;, .{ .root_source_file = b.path(&quot;assets/NotoSans-Regular.ttf&quot;) });
+    gui_mod.addAnonymousImport(&quot;icon_rgba&quot;, .{ .root_source_file = b.path(&quot;assets/icon-128.rgba&quot;) });
+    for (shaders) |s| {
+        const glslc = b.addSystemCommand(&amp;.{ &quot;glslc&quot;, &quot;-O&quot; });
+        glslc.addFileArg(b.path(s.file));
+        glslc.addArg(&quot;-o&quot;);
+        const out = glslc.addOutputFileArg(b.fmt(&quot;{s}.spv&quot;, .{s.name}));
+        gui_mod.addAnonymousImport(s.name, .{ .root_source_file = out });
+    }</code></pre></figure>
+<ul class="watch">
+<li><code>addImport("core", core)</code> faz <code>@import("core")</code> funcionar dentro de <code>src/</code>. Os módulos são o mecanismo de dependência entre partes do projeto.</li>
+<li>O <code>for (shaders)</code> roda <b>em tempo de build</b>: para cada shader cria um comando <code>glslc -O arquivo.vert -o nome.spv</code>, e <code>addOutputFileArg</code> devolve o caminho do arquivo gerado.</li>
+<li><code>addAnonymousImport(s.name, …)</code> publica esse <code>.spv</code> com um nome. No código, <code>@embedFile("quad_vert")</code> traz os bytes para dentro do binário (<code>src/ui/gpu.zig</code>). O mesmo vale para a fonte e o ícone.</li>
+</ul>
+
+<h4>Passos nomeados</h4>
+<figure class="code"><figcaption><span>build.zig:64-78</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="build.zig">    const exe = b.addExecutable(.{ .name = &quot;kiro-install-gui&quot;, .root_module = gui_mod });
+    b.installArtifact(exe);
+
+    const run = b.addRunArtifact(exe);
+    run.addPassthruArgs();
+    b.step(&quot;run&quot;, &quot;Abre o instalador&quot;).dependOn(&amp;run.step);
+
+    const test_core = b.addRunArtifact(b.addTest(.{ .root_module = core }));
+    const test_gui = b.addRunArtifact(b.addTest(.{ .root_module = gui_mod }));
+    b.step(&quot;test-core&quot;, &quot;Testes do motor&quot;).dependOn(&amp;test_core.step);
+    b.step(&quot;test-gui&quot;, &quot;Testes da interface&quot;).dependOn(&amp;test_gui.step);
+    const test_all = b.step(&quot;test&quot;, &quot;Roda todos os testes&quot;);
+    test_all.dependOn(&amp;test_core.step);
+    test_all.dependOn(&amp;test_gui.step);
+}</code></pre></figure>
+<div class="callout concept"><b>Conceito · passo (step)</b>
+<p><code>b.step("test-core", …)</code> cria um alvo que você chama com <code>zig build test-core</code>. <code>dependOn</code> liga passos. <code>run.addPassthruArgs()</code> repassa o que vem depois de <code>--</code>: <code>zig build run -- --dev</code>.</p></div>
+
+<h4>E o <code>build.zig.zon</code>?</h4>
+<figure class="code"><figcaption><span>build.zig.zon:1-8</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="build.zig.zon">.{
+    .name = .kiro_install_gui,
+    .fingerprint = 0x64667a3b305bc90d,
+    .version = &quot;0.0.0&quot;,
+    .minimum_zig_version = &quot;0.17.1&quot;,
+    .dependencies = .{},
+    .paths = .{ &quot;build.zig&quot;, &quot;build.zig.zon&quot;, &quot;src&quot;, &quot;shaders&quot;, &quot;assets&quot; },
+}</code></pre></figure>
+<p>É um literal Zig com metadados: nome, versão mínima do compilador (<code>0.17.1</code>), dependências (nenhuma) e os caminhos que entram no pacote. O <code>fingerprint</code> identifica o projeto de forma única.</p>
+
+<div class="callout try"><b>Exercício</b>
+<p>Adicione um passo <code>zig build shaders</code> que só compila os <code>.spv</code>. <i>Dica:</i> guarde cada <code>out</code> do loop e crie um passo com <code>b.step</code> que dependa de cada <code>glslc</code>.</p>
+<details><summary>Resposta resumida</summary><p>Antes do <code>for</code>, declare <code>const shaders_step = b.step("shaders", "Compila os shaders");</code>. Dentro do loop, depois de criar <code>glslc</code>, chame <code>shaders_step.dependOn(&amp;glslc.step);</code>.</p></details></div>
+
+<!-- ============ A2 ============ -->
+<h3 id="a-tipos">A2 · Enums, uniões marcadas e structs</h3>
+<p>Zig modela estados com <code>enum</code>, <code>union(enum)</code> (soma de tipos, “tagged union”) e <code>struct</code>. O <code>switch</code> precisa cobrir todos os casos, então adicionar uma variante quebra a compilação nos lugares que esqueceram dela.</p>
+
+<h4>Enum com método</h4>
+<figure class="code"><figcaption><span>src/core/sink.zig:5-27</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/sink.zig">pub const Stage = enum(u8) {
+    idle,
+    checking,
+    verifying,
+    downloading,
+    extracting,
+    installing,
+    shortcut,
+    done,
+
+    pub fn label(s: Stage) []const u8 {
+        return switch (s) {
+            .idle =&gt; &quot;Parado&quot;,
+            .checking =&gt; &quot;Consultando a versão mais recente&quot;,
+            .verifying =&gt; &quot;Verificando o pacote&quot;,
+            .downloading =&gt; &quot;Baixando&quot;,
+            .extracting =&gt; &quot;Extraindo&quot;,
+            .installing =&gt; &quot;Instalando&quot;,
+            .shortcut =&gt; &quot;Criando o atalho do aplicativo&quot;,
+            .done =&gt; &quot;Concluído&quot;,
+        };
+    }
+};</code></pre></figure>
+<ul class="watch">
+<li><code>enum(u8)</code> fixa o tamanho em 1 byte. Isso importa porque <code>Stage</code> vive num <code>std.atomic.Value(Stage)</code> (tópico A9).</li>
+<li>Enums podem ter funções. <code>Stage.label()</code> devolve o texto exibido na tela, e o <code>switch</code> sem <code>else</code> garante que nenhuma etapa fique sem texto.</li>
+</ul>
+
+<h4>União marcada: um passo do roteiro de teste</h4>
+<figure class="code"><figcaption><span>src/app/script.zig:5-16</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/app/script.zig">pub const Step = union(enum) {
+    /// Clica no botão com este id (o mesmo usado em `Ui.button`).
+    click: []const u8,
+    /// Solta um arquivo sobre a janela.
+    drop: []const u8,
+    wait: u32,
+    /// Espera até nenhuma consulta nem instalação estar rodando.
+    wait_idle,
+    /// Grava um PNG do quadro atual.
+    shot: []const u8,
+    quit,
+};</code></pre></figure>
+<p>Cada variante carrega dados diferentes: <code>click</code> leva um id, <code>wait</code> leva milissegundos, <code>wait_idle</code> não leva nada. Para consumir, o <code>switch</code> extrai o conteúdo: <code>.click =&gt; |id| …</code> (em <code>main.zig</code>).</p>
+
+<h4>Struct com valores padrão</h4>
+<figure class="code"><figcaption><span>src/core/install.zig:13-24</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">pub const Config = struct {
+    install_dir: []const u8 = &quot;/opt/kiro&quot;,
+    bin_link: []const u8 = &quot;/usr/local/bin/kiro&quot;,
+    desktop_file: []const u8,
+    /// Base dos diretórios temporários. Fora de /tmp, que costuma ser tmpfs pequeno.
+    tmp_base: []const u8,
+    source: feed.Source = .{},
+    force: bool = false,
+    /// Quando presente, a parte privilegiada (copiar, trocar, link, atalho em local protegido) é
+    /// delegada a este executor em vez de rodar neste processo.
+    applier: ?Applier = null,
+};</code></pre></figure>
+<p>Campos com <code>= valor</code> são opcionais na construção: <code>.{ .desktop_file = x, .tmp_base = y }</code> preenche só o que não tem padrão. O campo <code>applier: ?Applier = null</code> é um opcional, tema do tópico A4.</p>
+
+<div class="callout why"><b>Por que isso importa aqui</b>
+<p><code>Line</code> em <code>elevate.zig</code> é uma união marcada (<code>log</code>, <code>ok</code>, <code>err</code>, <code>other</code>) que representa as linhas do protocolo do helper. Em vez de strings soltas e <code>if</code> encadeado, o compilador garante que todo tipo de linha é tratado.</p></div>
+
+<!-- ============ A3 ============ -->
+<h3 id="a-erros">A3 · Erros são valores</h3>
+<p>Zig não tem exceções. Uma função que pode falhar retorna <code>!T</code> (“erro ou T”). O chamador escolhe: propagar com <code>try</code>, tratar com <code>catch</code>, ou limpar com <code>errdefer</code>. Os erros possíveis ficam visíveis no tipo.</p>
+
+<h4>Um conjunto de erros do domínio</h4>
+<figure class="code"><figcaption><span>src/core/install.zig:41-52</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">pub const Error = error{
+    ArchiveNotFound,
+    NotGzip,
+    NotEnoughSpace,
+    KiroRunning,
+    BinaryNotFound,
+    UnsafeInstallDir,
+    UnsafeSource,
+    CommandFailed,
+    StatfsFailed,
+    ExtractFailed,
+};</code></pre></figure>
+<p>Uma função pode declarar exatamente quais erros do conjunto devolve: <code>validateInstallDir(path) Error!void</code>. Conjuntos se combinam com <code>||</code> (em <code>elevate.zig</code>, <code>HelperError = install.Error || error{…}</code>).</p>
+
+<h4>Erro técnico → mensagem para a pessoa</h4>
+<figure class="code"><figcaption><span>src/core/install.zig:54-78</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">/// Texto para mostrar ao usuário quando a operação falha com `err`.
+pub fn describe(err: anyerror) []const u8 {
+    return switch (err) {
+        error.Canceled =&gt; &quot;Cancelado. Nada foi alterado.&quot;,
+        error.ArchiveNotFound =&gt; &quot;Arquivo do pacote não encontrado.&quot;,
+        error.NotGzip =&gt; &quot;O arquivo não parece ser um .tar.gz válido.&quot;,
+        error.NotEnoughSpace =&gt; &quot;Pouco espaço em disco para baixar e instalar.&quot;,
+        error.KiroRunning =&gt; &quot;O Kiro está em execução. Feche-o e tente de novo.&quot;,
+        error.BinaryNotFound =&gt; &quot;Não encontrei o executável &#x27;kiro&#x27; no pacote. Nada foi alterado.&quot;,
+        error.UnsafeInstallDir =&gt; &quot;A pasta de instalação não é segura.&quot;,
+        error.UnsafeSource =&gt; &quot;A pasta de origem da instalação não é segura.&quot;,
+        error.ElevationCancelled =&gt; &quot;A autorização foi cancelada. Nada foi instalado.&quot;,
+        error.ElevationFailed =&gt; &quot;Não consegui obter permissão para instalar. Nada foi instalado.&quot;,
+        error.NoElevationTool =&gt; &quot;Não encontrei pkexec nem sudo para pedir permissão. Instale o polkit (pkexec) ou escolha uma pasta de destino do seu usuário.&quot;,
+        error.NoAskpass =&gt; &quot;Encontrei o sudo, mas não há um auxiliar de senha gráfico. Defina SUDO_ASKPASS ou instale o polkit (pkexec).&quot;,
+        error.HelperFailed =&gt; &quot;O processo privilegiado terminou sem informar o resultado.&quot;,
+        error.CommandFailed =&gt; &quot;Um comando de instalação falhou (permissão negada?).&quot;,
+        error.ExtractFailed =&gt; &quot;Falha ao extrair. O pacote está corrompido ou incompleto. Nada foi instalado.&quot;,
+        error.HttpFailed =&gt; &quot;Não consegui falar com o servidor do Kiro.&quot;,
+        error.DownloadIncomplete =&gt; &quot;O download foi interrompido.&quot;,
+        error.UntrustedUrl =&gt; &quot;O endereço do pacote não é do domínio do Kiro.&quot;,
+        error.MetadataInvalid, error.NoLinuxPackage =&gt; &quot;A resposta do servidor não tem um pacote Linux.&quot;,
+        else =&gt; &quot;Erro inesperado.&quot;,
+    };
+}</code></pre></figure>
+<ul class="watch">
+<li>O <code>switch</code> sobre <code>anyerror</code> usa a sintaxe <code>error.Nome</code> como padrão e exige o <code>else</code>, porque o conjunto é aberto.</li>
+<li>A camada que sabe do usuário traduz. O motor só devolve nomes de erro. É por isso que <code>describe</code> fica separado da lógica.</li>
+</ul>
+
+<h4><code>catch</code> com bloco: logar e converter</h4>
+<figure class="code"><figcaption><span>src/core/feed.zig:94-97</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/feed.zig">        const data = Dir.cwd().readFileAlloc(io, path, gpa, .limited(1 &lt;&lt; 20)) catch |err| {
+            sink.log(&quot;Não consegui ler {s} ({s}).&quot;, .{ path, @errorName(err) });
+            return Error.HttpFailed;
+        };</code></pre></figure>
+<p>Aqui o erro específico de <code>readFileAlloc</code> vira um aviso detalhado no <code>Sink</code> e o erro de domínio <code>HttpFailed</code> sai para cima. Quem chama vê um erro estável, e quem lê o log vê o motivo exato.</p>
+
+<h4>Transformar o nome em erro de volta (reflexão em tempo de compilação)</h4>
+<figure class="code"><figcaption><span>src/core/elevate.zig:167-173</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/elevate.zig">/// Traduz o nome de `ERR` para um erro de `install.Error`; desconhecido vira `HelperFailed`.
+fn errorFromName(name: []const u8) HelperError {
+    inline for (@typeInfo(install.Error).error_set.error_names.?) |e| {
+        if (std.mem.eql(u8, name, e)) return @field(install.Error, e);
+    }
+    return error.HelperFailed;
+}</code></pre></figure>
+<p>O helper imprime <code>ERR UnsafeSource</code> e a janela precisa recuperar o valor <code>error.UnsafeSource</code>. O <code>inline for</code> percorre os nomes do conjunto <code>install.Error</code> (via <code>@typeInfo</code>) e <code>@field</code> acessa o erro pelo nome. Se alguém adicionar um erro novo ao conjunto, ele entra no protocolo sem mexer nesta função.</p>
+
+<h4><code>errdefer</code>: desfazer só se falhar</h4>
+<figure class="code"><figcaption><span>src/app/job.zig:67-87</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/app/job.zig">    pub fn start(a: Args) !*Job {
+        const page = std.heap.page_allocator;
+        const job = try page.create(Job);
+        errdefer page.destroy(job);
+        job.* = .{
+            .kind = a.kind,
+            .io = a.io,
+            .gpa = a.gpa,
+            .cfg = a.cfg,
+            .wake_ctx = a.wake_ctx,
+            .wake_fn = a.wake_fn,
+            .arena = .init(page),
+        };
+        errdefer job.arena.deinit();
+        const arena = job.arena.allocator();
+        if (a.release) |r| job.release = .{ .version = try arena.dupe(u8, r.version), .url = try arena.dupe(u8, r.url) };
+        if (a.archive) |p| job.archive = try arena.dupe(u8, p);
+        job.helper = a.helper;
+        job.thread = try std.Thread.spawn(.{}, run, .{job});
+        return job;
+    }</code></pre></figure>
+<p>Depois de <code>page.create(Job)</code>, o <code>errdefer page.destroy(job)</code> garante que, se qualquer <code>try</code> abaixo falhar, a memória é devolvida. Em caso de sucesso, nada roda. O mesmo vale para <code>errdefer job.arena.deinit()</code>.</p>
+
+<div class="callout trap"><b>Armadilha</b>
+<p><code>defer</code> roda sempre, <code>errdefer</code> só quando a função retorna erro. Para limpar o que você <i>criou</i> numa tentativa (rascunho), use <code>errdefer</code>. Para limpar o que é sempre temporário (um diretório de trabalho), use <code>defer</code>, como <code>installRelease</code> faz com <code>defer Dir.cwd().deleteTree(io, work) catch {}</code>.</p></div>
+
+<div class="callout try"><b>Exercício</b>
+<p>Em <code>describe</code>, o que acontece se você apagar a linha <code>else =&gt; "Erro inesperado."</code>? Por quê?</p>
+<details><summary>Resposta</summary><p>Não compila. O parâmetro é <code>anyerror</code>, que inclui todos os erros do programa, e o <code>switch</code> não consegue ser exaustivo sem <code>else</code>.</p></details></div>
+
+<!-- ============ A4 ============ -->
+<h3 id="a-opcionais">A4 · Opcionais: <code>?T</code>, <code>orelse</code>, <code>if (x) |v|</code></h3>
+<p>Em Zig, um valor que pode estar ausente tem tipo <code>?T</code>. Não existe ponteiro nulo “escondido”: você é obrigado a tratar a ausência.</p>
+<figure class="code"><figcaption><span>src/core/feed.zig:78-89</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/feed.zig">/// Lê a versão instalada em `&lt;install_dir&gt;/resources/app/package.json`.
+/// Devolve null se o Kiro não estiver instalado ou o arquivo for ilegível.
+pub fn installedVersion(io: Io, arena: Allocator, install_dir: []const u8) ?[]const u8 {
+    const path = std.fs.path.join(arena, &amp;.{ install_dir, &quot;resources/app/package.json&quot; }) catch return null;
+    const data = Dir.cwd().readFileAlloc(io, path, arena, .limited(1 &lt;&lt; 20)) catch return null;
+    const Pkg = struct { version: []const u8 };
+    const pkg = std.json.parseFromSliceLeaky(Pkg, arena, data, .{
+        .ignore_unknown_fields = true,
+        .allocate = .alloc_always,
+    }) catch return null;
+    return pkg.version;
+}</code></pre></figure>
+<ul class="watch">
+<li>O retorno é <code>?[]const u8</code>: “a versão, ou nada”. Falta de arquivo, JSON ruim ou campo ausente viram <code>null</code> com <code>catch return null</code>.</li>
+<li>Quem chama usa <code>if (installed) |i| … else …</code> (veja <code>install.check</code>) para decidir entre <code>not_installed</code>, <code>update_available</code> e <code>up_to_date</code>.</li>
+</ul>
+<table>
+<tr><th>Forma</th><th>Significa</th><th>Exemplo no projeto</th></tr>
+<tr><td><code>x orelse y</code></td><td>usa <code>y</code> se <code>x</code> for nulo</td><td><code>std.fs.path.dirname(p) orelse "/"</code></td></tr>
+<tr><td><code>if (x) |v| …</code></td><td>desembrulha dentro do bloco</td><td><code>if (cfg.applier) |ap| { … }</code></td></tr>
+<tr><td><code>x.?</code></td><td>afirma não-nulo (falha se for nulo)</td><td><code>self.helper.?</code> em <code>applyViaHelper</code></td></tr>
+<tr><td><code>x orelse return …</code></td><td>sai da função se nulo</td><td><code>const e = self.elevation orelse return null;</code></td></tr>
+</table>
+<div class="callout concept"><b>Dica de projeto de API</b>
+<p>O projeto usa <code>?T</code> quando “não existe” é um resultado normal (versão não instalada) e erro quando é uma falha (<code>HttpFailed</code>). Escolher entre os dois é decisão de design, não de sintaxe.</p></div>
+
+<!-- ============ A5 ============ -->
+<h3 id="a-memoria">A5 · Memória explícita: alocadores, arena e buffers na pilha</h3>
+<p>Em Zig nada aloca “por baixo dos panos”. Quem precisa de memória recebe um <code>std.mem.Allocator</code> como parâmetro. Isso deixa claro <i>quem</i> é dono de cada byte e permite trocar a estratégia (inclusive nos testes).</p>
+
+<h4>Três estratégias neste projeto</h4>
+<table>
+<tr><th>Estratégia</th><th>Onde</th><th>Por quê</th></tr>
+<tr><td><b>Arena</b> (<code>ArenaAllocator</code>)</td><td>Cada <code>Job</code> tem a sua; <code>parseMetadata(arena, …)</code></td><td>Muitas strings pequenas com o mesmo tempo de vida. Libera tudo de uma vez, sem rastrear cada uma.</td></tr>
+<tr><td><b>GPA</b> (<code>gpa</code>)</td><td>Buffers de resposta HTTP, <code>readFileAlloc</code> temporário</td><td>Memória com tempo de vida individual: <code>defer gpa.free(data)</code>.</td></tr>
+<tr><td><b>Pilha</b> (<code>var buf: [240]u8</code>)</td><td><code>Sink.log</code>, caminhos, <code>bufPrint</code></td><td>Tamanho conhecido, sem alocar e sem poder falhar por falta de memória.</td></tr>
+</table>
+
+<h4>Um bug clássico de dono: strings que apontam para um buffer liberado</h4>
+<figure class="code"><figcaption><span>src/core/feed.zig:53-69</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/feed.zig">/// Extrai do JSON a versão atual e a URL do `.tar.gz` dessa versão.
+/// As strings retornadas pertencem ao `arena`.
+pub fn parseMetadata(arena: Allocator, json: []const u8, trusted_prefix: []const u8) !Release {
+    // `alloc_always`: o `json` é liberado pelo chamador, então as strings precisam ser copiadas.
+    const md = std.json.parseFromSliceLeaky(Metadata, arena, json, .{
+        .ignore_unknown_fields = true,
+        .allocate = .alloc_always,
+    }) catch return Error.MetadataInvalid;
+    _ = std.SemanticVersion.parse(md.currentRelease) catch return Error.MetadataInvalid;
+    for (md.releases) |r| {
+        if (!std.mem.eql(u8, r.updateTo.version, md.currentRelease)) continue;
+        if (!std.mem.endsWith(u8, r.updateTo.url, &quot;.tar.gz&quot;)) continue;
+        if (!std.mem.startsWith(u8, r.updateTo.url, trusted_prefix)) return Error.UntrustedUrl;
+        return .{ .version = md.currentRelease, .url = r.updateTo.url };
+    }
+    return Error.NoLinuxPackage;
+}</code></pre></figure>
+<p>O comentário em <code>alloc_always</code> explica o motivo: o chamador libera o <code>json</code> depois. Sem essa opção, o parser poderia devolver fatias que apontam <i>para dentro</i> do JSON original, e elas virariam ponteiros pendurados. O projeto tem um teste que prova isso:</p>
+<figure class="code"><figcaption><span>src/core/feed.zig:226-234</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/feed.zig">test &quot;parseMetadata não aponta para o buffer de entrada&quot; {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const copy = try std.testing.allocator.dupe(u8, sample);
+    const r = try parseMetadata(arena.allocator(), copy, real_trusted_prefix);
+    std.testing.allocator.free(copy);
+    try std.testing.expect(std.mem.startsWith(u8, r.url, real_trusted_prefix));
+    try std.testing.expect(!(@intFromPtr(r.url.ptr) &gt;= @intFromPtr(copy.ptr) and @intFromPtr(r.url.ptr) &lt; @intFromPtr(copy.ptr) + copy.len));
+}</code></pre></figure>
+<p>O teste libera a cópia do JSON e confere que o ponteiro de <code>r.url</code> não está dentro dela.</p>
+
+<h4>Arena que o chamador entrega, texto que a arena guarda</h4>
+<p>Funções como <code>check(io, gpa, arena, cfg, sink)</code> recebem <b>dois</b> alocadores: <code>gpa</code> para o que elas mesmas liberam e <code>arena</code> para o que devolvem ao chamador. O comentário “As strings retornadas pertencem ao <code>arena</code>” é uma convenção de documentação. Zig não a verifica, então ela precisa estar escrita.</p>
+
+<div class="callout why"><b>Por que os testes pegam vazamentos</b>
+<p>Nos testes, o alocador é <code>std.testing.allocator</code>, que falha o teste se algo não for liberado. Como o código recebe o alocador por parâmetro, nenhuma alteração foi necessária para ganhar essa verificação.</p></div>
+
+<div class="callout try"><b>Exercício</b>
+<p>Por que <code>Job.start</code> usa <code>std.heap.page_allocator</code> para criar o próprio <code>Job</code> em vez do <code>gpa</code> recebido?</p>
+<details><summary>Resposta (inferência a partir do código)</summary><p>O <code>Job</code> contém buffers fixos (64 linhas × 200 bytes) e é referenciado por uma thread que pode terminar depois de quem o criou ter ido embora; <code>destroy()</code> faz <code>join</code> e depois libera. O projeto não registra o motivo em comentário. Uma consequência prática é que o <code>Job</code> não depende do tempo de vida do <code>gpa</code> da janela, e que seu próprio arena (criado sobre <code>page_allocator</code>) pode ser usado dentro da thread sem disputar o alocador principal.</p></details></div>
+
+<!-- ============ A6 ============ -->
+<h3 id="a-slices">A6 · Slices, strings e a biblioteca <code>std.mem</code></h3>
+<p>Uma string em Zig é uma fatia de bytes: <code>[]const u8</code> (ponteiro + tamanho). Não há tipo “String” nem terminador obrigatório. Argumentos do sistema chegam como <code>[:0]const u8</code>, ou seja, com o byte zero no fim, que é o que o C espera.</p>
+
+<h4><code>tokenizeScalar</code> vs <code>splitScalar</code>: uma diferença que vira segurança</h4>
+<figure class="code"><figcaption><span>src/core/install.zig:246-256</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">/// O destino é apagado com `rm -rf`. Exige caminho absoluto com ao menos dois níveis.
+pub fn validateInstallDir(path: []const u8) Error!void {
+    if (!std.fs.path.isAbsolute(path)) return Error.UnsafeInstallDir;
+    var levels: usize = 0;
+    var it = std.mem.tokenizeScalar(u8, path, &#x27;/&#x27;);
+    while (it.next()) |part| {
+        if (std.mem.eql(u8, part, &quot;.&quot;) or std.mem.eql(u8, part, &quot;..&quot;)) return Error.UnsafeInstallDir;
+        levels += 1;
+    }
+    if (levels &lt; 2) return Error.UnsafeInstallDir;
+}</code></pre></figure>
+<figure class="code"><figcaption><span>src/core/install.zig:199-207</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">/// Caminho absoluto sem `.`, `..`, barras repetidas nem barra final: base segura para `isInside`.
+fn isCanonicalAbs(path: []const u8) bool {
+    if (!std.fs.path.isAbsolute(path) or path.len &lt; 2 or path[path.len - 1] == &#x27;/&#x27;) return false;
+    var it = std.mem.splitScalar(u8, path[1..], &#x27;/&#x27;);
+    while (it.next()) |part| {
+        if (part.len == 0 or std.mem.eql(u8, part, &quot;.&quot;) or std.mem.eql(u8, part, &quot;..&quot;)) return false;
+    }
+    return true;
+}</code></pre></figure>
+<p><code>tokenizeScalar</code> <b>ignora</b> pedaços vazios, então <code>//opt///kiro</code> conta como dois níveis. <code>splitScalar</code> <b>entrega</b> os pedaços vazios, então <code>isCanonicalAbs</code> detecta <code>//</code> e rejeita. A primeira função só quer contar níveis; a segunda precisa provar que o caminho é canônico. Escolher a função certa de <code>std.mem</code> faz parte da validação.</p>
+
+<h4>Fronteira de diretório: o bug do prefixo</h4>
+<figure class="code"><figcaption><span>src/core/install.zig:328-331</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">fn isInside(path: []const u8, dir: []const u8) bool {
+    if (!std.mem.startsWith(u8, path, dir)) return false;
+    return path.len == dir.len or path[dir.len] == &#x27;/&#x27;;
+}</code></pre></figure>
+<p><code>startsWith("/opt/kiro-outro/bin", "/opt/kiro")</code> é verdade, mas <code>/opt/kiro-outro</code> não está dentro de <code>/opt/kiro</code>. A segunda condição (<code>path[dir.len] == '/'</code>) corrige isso. O teste correspondente existe no projeto (<code>test "isInside respeita o limite de diretório"</code>).</p>
+
+<h4>Formatar sem alocar</h4>
+<p><code>std.fmt.bufPrint(&amp;buf, "/proc/{d}/exe", .{pid})</code> escreve num array da pilha e devolve a fatia usada. Se não couber, devolve erro, e o código trata com <code>catch continue</code> ou <code>catch return …</code>.</p>
+
+<div class="callout try"><b>Exercício</b>
+<p>O que <code>isCanonicalAbs("/opt/kiro/")</code> devolve? E <code>"/opt/./kiro"</code>?</p>
+<details><summary>Resposta</summary><p>Ambos <code>false</code>. O primeiro termina em <code>/</code>; o segundo contém o componente <code>.</code>.</p></details></div>
+
+<!-- ============ A7 ============ -->
+<h3 id="a-comptime">A7 · <code>comptime</code>, <code>anytype</code> e <code>inline for</code></h3>
+<p><code>comptime</code> significa “resolvido durante a compilação”. Em vez de macros ou templates, Zig usa a própria linguagem para gerar código. No projeto aparece em quatro formas.</p>
+
+<h4>1. Formato verificado na compilação</h4>
+<figure class="code"><figcaption><span>src/core/sink.zig:42-46</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/sink.zig">    pub fn log(self: Sink, comptime fmt: []const u8, args: anytype) void {
+        var buf: [240]u8 = undefined;
+        const line = std.fmt.bufPrint(&amp;buf, fmt, args) catch buf[0..];
+        self.log_fn(self.ctx, line);
+    }</code></pre></figure>
+<p><code>fmt</code> é <code>comptime</code>, então <code>sink.log("Pouco espaço em {s}: {d} MB", .{ path, mb })</code> tem os especificadores conferidos contra os argumentos <i>ao compilar</i>. <code>args: anytype</code> aceita qualquer tupla. O buffer de 240 bytes é na pilha, e o <code>catch buf[0..]</code> faz uma mensagem longa ser truncada em vez de falhar.</p>
+
+<h4>2. Concatenação em tempo de compilação</h4>
+<figure class="code"><figcaption><span>src/main.zig:77-80</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/main.zig">fn fatal(comptime fmt: []const u8, args: anytype) noreturn {
+    std.debug.print(&quot;erro: &quot; ++ fmt ++ &quot;\n&quot;, args);
+    std.process.exit(2);
+}</code></pre></figure>
+<p><code>"erro: " ++ fmt ++ "\n"</code> monta o formato final no compilador. O retorno <code>noreturn</code> diz ao compilador que a função nunca volta, então <code>orelse fatal(…)</code> tem o tipo certo no caminho feliz (veja <code>init.environ_map.get("HOME") orelse fatal(…)</code>).</p>
+
+<h4>3. Laço desenrolado: <code>inline for</code></h4>
+<p>Já visto em <code>errorFromName</code>. O laço roda em tempo de compilação sobre uma lista conhecida e gera um <code>if</code> por erro.</p>
+
+<h4>4. Arquivos viram dados: <code>@embedFile</code></h4>
+<p><code>@embedFile("font_ttf")</code> devolve os bytes da fonte como um array constante dentro do executável. Não há pasta <code>assets/</code> para esquecer no pacote.</p>
+
+<div class="callout concept"><b>Regra prática</b>
+<p>Se a informação existe antes de o programa rodar (nomes de erros, formatos, tabelas fixas), use <code>comptime</code>. Se depende de entrada do usuário, é código normal.</p></div>
+
+<!-- ============ A8 ============ -->
+<h3 id="a-interface">A8 · Interfaces sem herança: ponteiro de contexto + funções</h3>
+<p>Zig não tem classes nem interfaces. O padrão idiomático é uma <code>struct</code> com um ponteiro opaco (<code>*anyopaque</code>) e ponteiros de função. É o que <code>std.mem.Allocator</code> faz, e o que o projeto repete em <code>Sink</code> e <code>Applier</code>.</p>
+<figure class="code"><figcaption><span>src/core/sink.zig:29-50</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/sink.zig">pub const Sink = struct {
+    ctx: *anyopaque,
+    stage_fn: *const fn (ctx: *anyopaque, s: Stage) void,
+    progress_fn: *const fn (ctx: *anyopaque, done: u64, total: u64) void,
+    log_fn: *const fn (ctx: *anyopaque, line: []const u8) void,
+    cancelled_fn: *const fn (ctx: *anyopaque) bool,
+
+    pub fn stage(self: Sink, s: Stage) void {
+        self.stage_fn(self.ctx, s);
+    }
+    pub fn progress(self: Sink, done: u64, total: u64) void {
+        self.progress_fn(self.ctx, done, total);
+    }
+    pub fn log(self: Sink, comptime fmt: []const u8, args: anytype) void {
+        var buf: [240]u8 = undefined;
+        const line = std.fmt.bufPrint(&amp;buf, fmt, args) catch buf[0..];
+        self.log_fn(self.ctx, line);
+    }
+    pub fn cancelled(self: Sink) bool {
+        return self.cancelled_fn(self.ctx);
+    }
+};</code></pre></figure>
+<ul class="watch">
+<li><code>ctx: *anyopaque</code> guarda “o objeto” sem saber seu tipo. As quatro funções recebem esse <code>ctx</code> como primeiro argumento.</li>
+<li>Os métodos <code>stage</code>, <code>progress</code>, <code>log</code>, <code>cancelled</code> escondem a chamada indireta.</li>
+</ul>
+
+<h4>Uma implementação nula, de graça</h4>
+<figure class="code"><figcaption><span>src/core/sink.zig:61-68</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/sink.zig">/// Ignora tudo e nunca cancela.
+pub const silent: Sink = .{
+    .ctx = &amp;dummy,
+    .stage_fn = noStage,
+    .progress_fn = noProgress,
+    .log_fn = noLog,
+    .cancelled_fn = never,
+};</code></pre></figure>
+<p><code>silent</code> é um <code>Sink</code> constante que ignora tudo. Os testes do motor o usam. O motor roda de verdade sem janela e sem imprimir.</p>
+
+<h4>Quem implementa: o <code>Job</code> converte o <code>ctx</code> de volta</h4>
+<figure class="code"><figcaption><span>src/app/job.zig:117-138</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/app/job.zig">    fn sink(self: *Job) sink_mod.Sink {
+        return .{
+            .ctx = self,
+            .stage_fn = onStage,
+            .progress_fn = onProgress,
+            .log_fn = onLog,
+            .cancelled_fn = onCancelled,
+        };
+    }
+
+    fn wake(self: *const Job) void {
+        self.wake_fn(self.wake_ctx);
+    }
+
+    fn onStage(ctx: *anyopaque, s: sink_mod.Stage) void {
+        const self: *Job = @ptrCast(@alignCast(ctx));
+        if (s == .installing) self.point_of_no_return.store(true, .release);
+        self.stage.store(s, .release);
+        self.done.store(0, .release);
+        self.total.store(0, .release);
+        self.wake();
+    }</code></pre></figure>
+<div class="callout concept"><b>Conceito · <code>@ptrCast(@alignCast(ctx))</code></b>
+<p>É o “downcast” manual: volta de <code>*anyopaque</code> para <code>*Job</code>. <code>@alignCast</code> afirma o alinhamento correto e <code>@ptrCast</code> troca o tipo. O compilador não confere se o <code>ctx</code> é mesmo um <code>Job</code>; quem monta o <code>Sink</code> assume essa garantia (aqui, <code>.ctx = self</code> em <code>Job.sink</code>).</p></div>
+
+<h4>Três implementações do mesmo contrato</h4>
+<table>
+<tr><th>Implementação</th><th>O que faz com “log”</th></tr>
+<tr><td><code>sink.silent</code></td><td>Ignora (testes do motor).</td></tr>
+<tr><td><code>Job</code></td><td>Grava numa linha de buffer fixo e acorda a janela.</td></tr>
+<tr><td><code>HelperSink</code> (<code>main.zig</code>)</td><td>Escreve <code>LOG &lt;texto&gt;</code> no stdout para o processo pai ler.</td></tr>
+</table>
+<div class="callout try"><b>Exercício</b>
+<p>Escreva um <code>Sink</code> de teste que conta quantas vezes <code>log</code> foi chamado. Que campo do seu struct vira o <code>ctx</code>?</p>
+<details><summary>Dica</summary><p>Veja o <code>Cap</code> em <code>elevate.zig</code> (teste de <code>runHelper</code>): um struct com um contador e uma função <code>log(ctx: *anyopaque, t: []const u8)</code> que faz <code>@ptrCast(@alignCast(ctx))</code> para chegar ao contador. O ponteiro para a própria instância é o <code>ctx</code>.</p></details></div>
+
+<!-- ============ A9 ============ -->
+<h3 id="a-threads">A9 · Threads e átomos</h3>
+<p>Para a janela não travar durante um download, o trabalho roda em outra thread. A regra do projeto: a thread de trabalho <b>só escreve</b> em átomos e em buffers fixos; a janela <b>só lê</b>. Sem mutex.</p>
+<figure class="code"><figcaption><span>src/app/job.zig:37-53</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/app/job.zig">    state: std.atomic.Value(State) = .init(.running),
+    stage: std.atomic.Value(sink_mod.Stage) = .init(.idle),
+    done: std.atomic.Value(u64) = .init(0),
+    total: std.atomic.Value(u64) = .init(0),
+    cancel: std.atomic.Value(bool) = .init(false),
+    /// Depois que o destino começa a mudar, cancelar deixa de ser possível.
+    point_of_no_return: std.atomic.Value(bool) = .init(false),
+    thread: ?std.Thread = null,
+
+    // Linhas de log: uma só thread escreve. A linha é gravada por inteiro antes de `lines` subir.
+    log_buf: [max_lines][line_cap]u8 = undefined,
+    log_len: [max_lines]u8 = @splat(0),
+    lines: std.atomic.Value(u32) = .init(0),
+
+    // Preenchidos antes de `state` mudar para done ou failed.
+    check_result: ?install.Check = null,
+    err: ?anyerror = null,</code></pre></figure>
+<ul class="watch">
+<li><code>std.atomic.Value(T)</code> envolve um valor que várias threads podem ler e escrever com segurança. <code>.init(…)</code> define o valor inicial.</li>
+<li><code>state</code>, <code>stage</code>, <code>done</code>, <code>total</code>, <code>cancel</code> e <code>point_of_no_return</code> são átomos independentes.</li>
+<li>O log é um array fixo de 64 linhas × 200 bytes com um contador atômico <code>lines</code>.</li>
+</ul>
+
+<h4>O truque da ordem: <code>release</code> e <code>acquire</code></h4>
+<figure class="code"><figcaption><span>src/app/job.zig:147-156</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/app/job.zig">    fn onLog(ctx: *anyopaque, text: []const u8) void {
+        const self: *Job = @ptrCast(@alignCast(ctx));
+        const n = self.lines.load(.monotonic);
+        if (n &gt;= max_lines) return;
+        const len = @min(text.len, line_cap);
+        @memcpy(self.log_buf[n][0..len], text[0..len]);
+        self.log_len[n] = @intCast(len);
+        self.lines.store(n + 1, .release);
+        self.wake();
+    }</code></pre></figure>
+<p>A thread escreve a linha <b>por inteiro</b> (<code>@memcpy</code> + tamanho) e só <i>depois</i> publica <code>lines = n + 1</code> com <code>.release</code>. A janela lê <code>lines</code> com <code>.acquire</code> (<code>lineCount</code>) e então lê apenas as linhas já publicadas. Com um único escritor, essa ordem basta para a janela nunca ver uma linha pela metade.</p>
+
+<h4>Resultado final: preencher antes, sinalizar depois</h4>
+<figure class="code"><figcaption><span>src/app/job.zig:178-199</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/app/job.zig">    fn run(self: *Job) void {
+        const arena = self.arena.allocator();
+        const sk = self.sink();
+        var cfg = self.cfg;
+        if (self.helper != null) cfg.applier = .{ .ctx = self, .run = applyViaHelper };
+        const result: anyerror!void = switch (self.kind) {
+            .check =&gt; blk: {
+                const c = install.check(self.io, self.gpa, arena, cfg, sk) catch |e| break :blk e;
+                self.check_result = c;
+                break :blk {};
+            },
+            .install_release =&gt; install.installRelease(self.io, self.gpa, arena, cfg, self.release.?, sk),
+            .install_archive =&gt; install.installArchive(self.io, arena, cfg, self.archive.?, sk),
+        };
+        if (result) |_| {
+            self.state.store(.done, .release);
+        } else |err| {
+            self.err = err;
+            self.state.store(if (err == error.Canceled) .canceled else .failed, .release);
+        }
+        self.wake();
+    }</code></pre></figure>
+<p><code>check_result</code> e <code>err</code> são campos comuns (não atômicos). Funciona porque são gravados <i>antes</i> de <code>state.store(…, .release)</code> e lidos só <i>depois</i> de a janela ver <code>state != .running</code> com <code>acquire</code> (<code>running()</code>).</p>
+
+<h4>Acordar a janela: <code>wake</code></h4>
+<p>A thread precisa avisar o laço principal, que dorme esperando eventos. <code>Platform.wake</code> faz <code>SDL_PushEvent</code>, que pode ser chamado de qualquer thread. O laço volta a rodar, desenha de novo e lê os átomos.</p>
+
+<div class="callout trap"><b>Armadilhas</b>
+<p><b>1.</b> Esse esquema só é correto com <i>um</i> escritor para o log. Com dois escritores, o <code>load</code> seguido de <code>store</code> perderia linhas. <b>2.</b> <code>destroy()</code> só deve ser chamado depois que a thread terminou, porque faz <code>join</code> e libera memória (o comentário no código avisa).</p></div>
+
+<!-- ============ A10 ============ -->
+<h3 id="a-layout">A10 · Layout de memória e chamadas de sistema</h3>
+<p>Zig deixa descer ao nível de bytes quando é preciso. O projeto faz isso em dois lugares: ler o espaço livre do disco e enviar dados para a GPU.</p>
+
+<h4><code>extern struct</code> + syscall direta</h4>
+<figure class="code"><figcaption><span>src/core/install.zig:273-287</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">/// Layout de `struct statfs` no Linux 64 bits (x86_64 e aarch64).
+const Statfs = extern struct {
+    f_type: i64,
+    f_bsize: i64,
+    f_blocks: u64,
+    f_bfree: u64,
+    f_bavail: u64,
+    f_files: u64,
+    f_ffree: u64,
+    f_fsid: [2]i32,
+    f_namelen: i64,
+    f_frsize: i64,
+    f_flags: i64,
+    f_spare: [4]i64,
+};</code></pre></figure>
+<figure class="code"><figcaption><span>src/core/install.zig:289-298</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">fn availableBytes(path: []const u8) !u64 {
+    var buf: [std.fs.max_path_bytes:0]u8 = undefined;
+    if (path.len &gt;= buf.len) return Error.StatfsFailed;
+    @memcpy(buf[0..path.len], path);
+    buf[path.len] = 0;
+    var st: Statfs = undefined;
+    const rc = linux.syscall2(.statfs, @intFromPtr(&amp;buf), @intFromPtr(&amp;st));
+    if (linux.errno(rc) != .SUCCESS) return Error.StatfsFailed;
+    return st.f_bavail * @as(u64, @intCast(st.f_bsize));
+}</code></pre></figure>
+<ul class="watch">
+<li><code>extern struct</code> tem o layout do C, sem reordenação. O comentário avisa que vale para Linux 64 bits (x86_64 e aarch64).</li>
+<li><code>[std.fs.max_path_bytes:0]u8</code> é um array com sentinela zero: o caminho é copiado e terminado com <code>0</code> antes da chamada.</li>
+<li><code>linux.syscall2(.statfs, …)</code> chama o kernel e <code>linux.errno(rc)</code> interpreta o retorno. A função devolve <code>f_bavail * f_bsize</code>: o espaço disponível para usuário comum.</li>
+</ul>
+
+<h4>O mesmo layout, agora entre Zig e shader</h4>
+<figure class="code"><figcaption><span>src/ui/scene.zig:35-43</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/ui/scene.zig">/// Instância de um quad (80 bytes). O layout precisa bater com os atributos de `quad.vert`.
+pub const Quad = extern struct {
+    rect: [4]f32,
+    fill: Color,
+    border_color: Color,
+    clip: [4]f32,
+    radius: f32,
+    border: f32,
+};</code></pre></figure>
+<figure class="code"><figcaption><span>src/ui/gpu.zig:58-64</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/ui/gpu.zig">        const quad_attrs = [_]Attr{
+            .{ .loc = 0, .fmt = c.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .off = 0 },
+            .{ .loc = 1, .fmt = c.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .off = 16 },
+            .{ .loc = 2, .fmt = c.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .off = 32 },
+            .{ .loc = 3, .fmt = c.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .off = 48 },
+            .{ .loc = 4, .fmt = c.SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .off = 64 },
+        };</code></pre></figure>
+<p>Cada <code>Quad</code> tem 80 bytes: <code>rect</code> em 0, <code>fill</code> em 16, <code>border_color</code> em 32, <code>clip</code> em 48, <code>radius</code>+<code>border</code> em 64. Os atributos que a GPU lê (<code>.off = 0, 16, 32, 48, 64</code>) precisam bater com isso <i>exatamente</i>, assim como as <code>layout(location = N)</code> em <code>shaders/quad.vert</code>. O comentário do tipo (“O layout precisa bater com…”) existe porque o compilador não confere esse acordo entre Zig e GLSL.</p>
+
+<div class="callout try"><b>Exercício</b>
+<p>Se você adicionar um campo <code>f32</code> no fim de <code>Quad</code>, o que precisa mudar além do struct?</p>
+<details><summary>Resposta</summary><p>O <code>@sizeOf(Quad)</code> passa a ser o <i>pitch</i> da instância (já é usado em <code>makePipeline</code>), então o tamanho se ajusta sozinho. Mas é preciso adicionar o atributo (<code>.loc = 5</code>…) em <code>quad_attrs</code>, a entrada <code>layout(location = 5) in …</code> no <code>quad.vert</code> e, se o fragment shader precisar do valor, repassá-lo por uma variável <code>out</code>/<code>in</code>.</p></details></div>
+
+<!-- ============ A11 ============ -->
+<h3 id="a-io">A11 · Arquivos e diretórios com <code>std.Io</code></h3>
+<p>Nesta versão do Zig, operações de I/O recebem um <code>io: std.Io</code> explícito. Isso torna visível quem faz I/O e permite trocar a implementação (por exemplo, nos testes). <code>Dir.cwd()</code> dá o diretório de trabalho; caminhos absolutos funcionam com ele.</p>
+
+<h4>Copiar uma árvore preservando o que importa</h4>
+<figure class="code"><figcaption><span>src/core/install.zig:418-447</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">/// Copia a árvore `src` para `dst` (criado se faltar). Recria diretórios, links simbólicos (sem
+/// seguir) e arquivos, preservando o bit de execução. Qualquer erro propaga; quem chama limpa `dst`.
+/// `arena` guarda os caminhos intermediários.
+fn copyTree(io: Io, arena: Allocator, src: []const u8, dst: []const u8) !void {
+    const cwd = Dir.cwd();
+    var src_dir = try cwd.openDir(io, src, .{ .iterate = true });
+    defer src_dir.close(io);
+    try cwd.createDirPath(io, dst);
+
+    var walker = try src_dir.walk(arena);
+    defer walker.deinit();
+    while (try walker.next(io)) |entry| {
+        const dst_path = try std.fs.path.join(arena, &amp;.{ dst, entry.path });
+        switch (entry.kind) {
+            .directory =&gt; try cwd.createDir(io, dst_path, .default_dir),
+            .sym_link =&gt; {
+                var target_buf: [std.fs.max_path_bytes]u8 = undefined;
+                const n = try entry.dir.readLink(io, entry.basename, &amp;target_buf);
+                try cwd.symLink(io, target_buf[0..n], dst_path, .{});
+            },
+            .file =&gt; {
+                const perms = (try entry.dir.statFile(io, entry.basename, .{})).permissions;
+                try entry.dir.copyFile(entry.basename, cwd, dst_path, io, .{ .permissions = perms });
+                // O umask pode ter tirado o bit de execução na criação.
+                try cwd.setFilePermissions(io, dst_path, perms, .{});
+            },
+            else =&gt; return error.UnsupportedFileKind,
+        }
+    }
+}</code></pre></figure>
+<ul class="watch">
+<li><code>src_dir.walk(arena)</code> percorre recursivamente. Cada <code>entry</code> traz <code>kind</code>, <code>path</code>, <code>basename</code> e o <code>dir</code> onde está.</li>
+<li><code>switch (entry.kind)</code>: diretório vira <code>createDir</code>; <b>link simbólico é recriado como link</b> (<code>readLink</code> + <code>symLink</code>), sem seguir; arquivo é copiado.</li>
+<li>Depois de <code>copyFile</code>, <code>setFilePermissions</code> reaplica as permissões. O comentário explica: o <code>umask</code> pode ter tirado o bit de execução na criação. Sem isso, o binário <code>kiro</code> chegaria sem poder executar.</li>
+<li><code>else =&gt; return error.UnsupportedFileKind</code>: um tipo estranho (socket, dispositivo) aborta, em vez de ser ignorado.</li>
+</ul>
+
+<h4>Ler diretório em <code>/proc</code></h4>
+<p><code>checkKiroNotRunning</code> (tópico B6) usa <code>iterate()</code> e <code>readLinkAbsolute</code> para ler onde cada processo está executando. Em Zig, o <code>while (try it.next(io)) |entry|</code> é o idioma para iterar.</p>
+
+<!-- ============ A12 ============ -->
+<h3 id="a-c">A12 · Falando com C: SDL3 e FreeType</h3>
+<p>Zig lê cabeçalhos C diretamente (<code>translate-c</code>), sem gerar bindings à mão. O <code>build.zig</code> (A1) cria o módulo <code>c</code> a partir de um cabeçalho com <code>SDL3/SDL.h</code> e <code>FreeType</code>. No código, é só <code>const c = @import("c");</code>.</p>
+<figure class="code"><figcaption><span>src/ui/gpu.zig:50-56</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/ui/gpu.zig">    pub fn init(gpa: std.mem.Allocator, window: ?*c.SDL_Window, atlas_size: u32) !Renderer {
+        const dev = c.SDL_CreateGPUDevice(c.SDL_GPU_SHADERFORMAT_SPIRV, false, null) orelse return platform.sdlFail(&quot;SDL_CreateGPUDevice&quot;);
+        errdefer c.SDL_DestroyGPUDevice(dev);
+        if (window) |w| {
+            if (!c.SDL_ClaimWindowForGPUDevice(dev, w)) return platform.sdlFail(&quot;SDL_ClaimWindowForGPUDevice&quot;);
+            _ = c.SDL_SetGPUSwapchainParameters(dev, w, c.SDL_GPU_SWAPCHAINCOMPOSITION_SDR, c.SDL_GPU_PRESENTMODE_VSYNC);
+        }</code></pre></figure>
+<ul class="watch">
+<li>Funções C que devolvem ponteiro ou <code>NULL</code> viram <code>?*T</code> em Zig. Daí o <code>orelse return platform.sdlFail("…")</code>: o <i>nulo</i> do C vira o <i>erro</i> do Zig no ponto da chamada.</li>
+<li><code>errdefer c.SDL_DestroyGPUDevice(dev)</code> garante a limpeza se uma etapa posterior falhar.</li>
+<li><code>std.mem.zeroes(c.SDL_GPUTextureCreateInfo)</code> inicializa um struct C grande com zeros, e depois só os campos relevantes são definidos.</li>
+<li>Constantes C aparecem com o nome original: <code>c.SDL_GPU_SHADERFORMAT_SPIRV</code>.</li>
+</ul>
+<div class="callout why"><b>Padrão: embrulhe C em poucas funções</b>
+<p>O projeto concentra as chamadas C em <code>platform.zig</code> (janela e eventos), <code>gpu.zig</code> (desenho) e <code>text.zig</code> (FreeType). O resto do código só vê tipos Zig (<code>Event</code>, <code>Scene</code>). O comentário de abertura de <code>gpu.zig</code> diz que trocar por Vulkan direto mexe só naquele arquivo.</p></div>
+
+<!-- ============ A13 ============ -->
+<h3 id="a-testes">A13 · Testes embutidos no código</h3>
+<p>Em Zig, <code>test "descrição" { … }</code> fica no mesmo arquivo do código. <code>zig build test</code> compila e roda todos. Não há framework: <code>std.testing</code> fornece <code>expect</code>, <code>expectEqual</code>, <code>expectEqualStrings</code>, <code>expectError</code>, e o alocador que acusa vazamentos.</p>
+
+<h4>Fazer o compilador enxergar os testes de todos os arquivos</h4>
+<figure class="code"><figcaption><span>src/core/core.zig:1-14</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/core.zig">//! Motor do instalador: sem janela, sem SDL. A GUI e os testes importam este módulo como `core`.
+pub const sink = @import(&quot;sink.zig&quot;);
+pub const feed = @import(&quot;feed.zig&quot;);
+pub const install = @import(&quot;install.zig&quot;);
+pub const sandbox = @import(&quot;sandbox.zig&quot;);
+pub const elevate = @import(&quot;elevate.zig&quot;);
+
+test {
+    _ = sink;
+    _ = feed;
+    _ = install;
+    _ = sandbox;
+    _ = elevate;
+}</code></pre></figure>
+<p>O compilador só inclui testes de arquivos que são <i>referenciados</i>. O bloco <code>test { _ = sink; … }</code> referencia cada módulo e, assim, os testes deles entram em <code>zig build test-core</code>.</p>
+
+<h4>Disco de verdade, sem sujar o seu</h4>
+<figure class="code"><figcaption><span>src/core/install.zig:615-648</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">test &quot;copyTree preserva conteúdo, execução e links; swapSymlink troca o link&quot; {
+    const io = std.testing.io;
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try tmp.dir.realPathFileAlloc(io, &quot;.&quot;, arena);
+
+    try tmp.dir.createDirPath(io, &quot;src/sub&quot;);
+    try tmp.dir.writeFile(io, .{ .sub_path = &quot;src/sub/a.txt&quot;, .data = &quot;oi&quot; });
+    try tmp.dir.writeFile(io, .{ .sub_path = &quot;src/run&quot;, .data = &quot;#!/bin/sh\n&quot;, .flags = .{ .permissions = .fromMode(0o755) } });
+    try tmp.dir.symLink(io, &quot;sub/a.txt&quot;, &quot;src/lnk&quot;, .{});
+
+    const src = try std.fs.path.join(arena, &amp;.{ root, &quot;src&quot; });
+    const dst = try std.fs.path.join(arena, &amp;.{ root, &quot;dst&quot; });
+    try copyTree(io, arena, src, dst);
+
+    var buf: [256]u8 = undefined;
+    const content = try tmp.dir.readFile(io, &quot;dst/sub/a.txt&quot;, &amp;buf);
+    try std.testing.expectEqualStrings(&quot;oi&quot;, content);
+    const st = try tmp.dir.statFile(io, &quot;dst/run&quot;, .{});
+    try std.testing.expect(st.permissions.toMode() &amp; 0o111 != 0);
+    const n = try tmp.dir.readLink(io, &quot;dst/lnk&quot;, &amp;buf);
+    try std.testing.expectEqualStrings(&quot;sub/a.txt&quot;, buf[0..n]);
+
+    const link = try std.fs.path.join(arena, &amp;.{ root, &quot;x/y/cmd&quot; });
+    try swapSymlink(io, &quot;/um&quot;, link);
+    try swapSymlink(io, &quot;/dois&quot;, link);
+    const m = try tmp.dir.readLink(io, &quot;x/y/cmd&quot;, &amp;buf);
+    try std.testing.expectEqualStrings(&quot;/dois&quot;, buf[0..m]);
+    try std.testing.expectError(error.FileNotFound, tmp.dir.statFile(io, &quot;x/y/cmd.novo&quot;, .{ .follow_symlinks = false }));
+}</code></pre></figure>
+<ul class="watch">
+<li><code>std.testing.tmpDir(.{})</code> cria uma pasta temporária e <code>defer tmp.cleanup()</code> a apaga.</li>
+<li>O teste cria uma árvore, copia, e confere conteúdo, bit de execução e link. Depois chama <code>swapSymlink</code> duas vezes e confere que não sobrou <code>cmd.novo</code>.</li>
+</ul>
+
+<h4>Testar o que deve falhar</h4>
+<p><code>try std.testing.expectError(Error.UnsafeInstallDir, validateInstallDir("/opt/../etc"))</code>. Boa parte dos testes do projeto verifica <i>recusas</i> (URL fora do prefixo, pacote que não é gzip, pasta que não é sandbox). Em software que mexe no sistema, o caminho de erro é o caminho importante.</p>
+
+<h4>Testes de propriedade (“para qualquer entrada…”)</h4>
+<p>Em <code>src/ui/platform.zig</code> e <code>src/ui/text.zig</code> há testes nomeados “Property…” e “propriedade…”: por exemplo, <i>dividir um texto UTF-8 e juntar de novo devolve o original</i>, ou <i>glifos diferentes nunca se sobrepõem no atlas</i>. Em vez de exemplos fixos, eles geram muitas entradas e conferem uma regra que sempre vale.</p>
+
+<div class="callout note"><b>Quantos testes existem?</b>
+<p>O README fala em 16 testes do motor. Contando linhas que começam com <code>test</code> em <code>src/core/*.zig</code>, encontrei 26 (elevate 7, feed 7, install 7, sandbox 4 e o bloco agregador de <code>core.zig</code>). O README pode estar desatualizado. A fonte autoritativa é a saída de <code>zig build test-core</code>.</p></div>
+</section>
+
+<section id="parte-b">
+<h2 id="eng"><span class="n">B</span>Técnicas de engenharia que resolvem problemas reais</h2>
+<p class="lead">Aqui o foco sai da sintaxe. Cada tópico parte de um risco concreto de um instalador e mostra a técnica usada no código para controlá-lo.</p>
+
+<table>
+<tr><th>Problema real</th><th>Técnica</th><th>Onde</th></tr>
+<tr><td>Testar um instalador sem destruir o Kiro em que você trabalha</td><td>Sandbox com fonte injetável</td><td><a href="#b-sandbox">B1</a></td></tr>
+<tr><td>Motor que roda na janela, no helper e nos testes</td><td>Inversão de dependência (<code>Sink</code>)</td><td><a href="#b-motor">B2</a></td></tr>
+<tr><td>Janela que não trava e não gasta CPU parada</td><td>Thread + átomos + laço orientado a eventos</td><td><a href="#b-ui-thread">B3</a></td></tr>
+<tr><td>Falha no meio da instalação deixar o sistema quebrado</td><td>Staging, <code>rename</code> e rollback</td><td><a href="#b-atomica">B4</a></td></tr>
+<tr><td>Escrever em <code>/opt</code> sem rodar a interface como root</td><td>Helper privilegiado, protocolo de linhas, validação hostil</td><td><a href="#b-privilegio">B5</a></td></tr>
+<tr><td>Baixar e extrair coisa da rede com segurança</td><td>Lista de confiança, validação antes do efeito</td><td><a href="#b-confianca">B6</a></td></tr>
+<tr><td>Download grande, cancelável, com barra</td><td>Streaming em blocos</td><td><a href="#b-download">B7</a></td></tr>
+<tr><td>Interface simples, sem toolkit pesado</td><td>UI em modo imediato + GPU instanciada + SDF</td><td><a href="#b-ui">B8</a></td></tr>
+<tr><td>Testar a interface sem humano e sem tela</td><td>Modo headless + roteiro por ids</td><td><a href="#b-headless">B9</a></td></tr>
+<tr><td>Entregar um pacote confiável</td><td>Release com portões de qualidade</td><td><a href="#b-release">B10</a></td></tr>
+<tr><td>Detalhes que quebram em máquinas reais</td><td>Catálogo de decisões pequenas</td><td><a href="#b-detalhes">B11</a></td></tr>
+</table>
+
+<!-- ============ B1 ============ -->
+<h3 id="b-sandbox">B1 · Sandbox: um mundo inteiro de mentira</h3>
+<div class="grid2">
+<div class="card prob"><h4>Problema</h4><p>Instalar de verdade troca <code>/opt/kiro</code>, que é onde o próprio Kiro (e o agente que ajuda a desenvolver) roda. Testar contra o sistema real é perigoso e lento, e depende de rede.</p></div>
+<div class="card sol"><h4>Solução</h4><p>Uma pasta com <code>feed/</code> (servidor falso), <code>opt/kiro</code>, <code>bin/kiro</code>, <code>applications/</code> e <code>tmp/</code>. O motor usa o <b>mesmo código</b> nos dois mundos; só mudam a fonte (<code>file://</code> em vez de <code>https://</code>) e os caminhos.</p></div>
+</div>
+
+<h4>A fonte é um parâmetro, não uma constante</h4>
+<figure class="code"><figcaption><span>src/core/feed.zig:17-22</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/feed.zig">pub const Source = struct {
+    metadata_url: []const u8 = real_metadata_url,
+    trusted_prefix: []const u8 = real_trusted_prefix,
+    /// Pausa depois de cada bloco baixado. Só serve para ver a barra andar em demonstrações e capturas.
+    chunk_delay_ms: u32 = 0,
+};</code></pre></figure>
+<p><code>Source</code> tem padrão de produção (<code>real_metadata_url</code>), e a sandbox o substitui. Em <code>fetchLatest</code> e <code>download</code>, se a URL começa com <code>file://</code>, lê do disco; senão, usa <code>std.http.Client</code>. Os dois ramos terminam na mesma função <code>pump</code> e no mesmo <code>parseMetadata</code>. Por isso a sandbox exercita o que roda em produção, exceto a camada HTTP.</p>
+
+<h4>Os caminhos da sandbox viram um <code>Config</code> comum</h4>
+<figure class="code"><figcaption><span>src/core/sandbox.zig:37-50</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/sandbox.zig">/// Caminhos da sandbox, na forma que o instalador espera.
+pub fn config(arena: Allocator, root: []const u8, o: Options) !install.Config {
+    return .{
+        .install_dir = try std.fs.path.join(arena, &amp;.{ root, &quot;opt/kiro&quot; }),
+        .bin_link = try std.fs.path.join(arena, &amp;.{ root, &quot;bin/kiro&quot; }),
+        .desktop_file = try std.fs.path.join(arena, &amp;.{ root, &quot;applications/kiro.desktop&quot; }),
+        .tmp_base = try std.fs.path.join(arena, &amp;.{ root, &quot;tmp&quot; }),
+        .source = .{
+            .metadata_url = try std.fmt.allocPrint(arena, &quot;file://{s}/feed/metadata.json&quot;, .{root}),
+            .trusted_prefix = try std.fmt.allocPrint(arena, &quot;file://{s}/feed/&quot;, .{root}),
+            .chunk_delay_ms = o.chunk_delay_ms,
+        },
+    };
+}</code></pre></figure>
+
+<h4>Proteção contra apagar a pasta errada</h4>
+<figure class="code"><figcaption><span>src/core/sandbox.zig:53-63</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/sandbox.zig">pub fn prepare(io: Io, arena: Allocator, root: []const u8, o: Options) !void {
+    try install.validateInstallDir(root);
+    const cwd = Dir.cwd();
+    const marker_path = try std.fs.path.join(arena, &amp;.{ root, marker });
+
+    const exists = if (cwd.statFile(io, root, .{})) |_| true else |_| false;
+    const is_ours = if (cwd.statFile(io, marker_path, .{})) |_| true else |_| false;
+    if (exists and !is_ours and !(try isEmpty(io, root))) return Error.NotASandbox;
+    if (o.reset and is_ours) try cwd.deleteTree(io, root);
+
+    try cwd.createDirPath(io, root);</code></pre></figure>
+<ul class="watch">
+<li>A pasta só é apagada (<code>--reset-sandbox</code>) se contiver o arquivo marcador <code>.kiro-install-gui-sandbox</code>, criado pelo próprio programa.</li>
+<li>Se a pasta existe, não tem marcador e não está vazia, <code>prepare</code> devolve <code>NotASandbox</code>.</li>
+<li>O primeiro passo é <code>validateInstallDir(root)</code>: caminho absoluto, sem <code>..</code> e com pelo menos dois níveis.</li>
+</ul>
+<p>O teste <code>"prepare recusa uma pasta que não é sandbox e só apaga a que é"</code> cria <code>meus-documentos/importante.txt</code>, chama <code>prepare</code> com <code>.reset = true</code>, espera o erro e confere que o arquivo continua lá.</p>
+
+<div class="callout why"><b>Princípio</b>
+<p>Qualquer comando que apaga arquivos deve exigir uma prova de que a pasta é sua (marcador), não só uma flag do usuário. A flag diz o que a pessoa quer; o marcador diz que o programa tem permissão de apagar ali.</p></div>
+
+<div class="callout try"><b>Exercício</b>
+<p>Rode (num ambiente com Zig, SDL3, FreeType e glslc) <code>zig build run -- --dev --reset-sandbox --fake-installed 1.5.49 --slow</code>. Depois olhe <code>~/.cache/kiro-install-gui/sandbox</code>. Quais pastas existem, e o que tem em <code>feed/metadata.json</code>?</p></div>
+
+<!-- ============ B2 ============ -->
+<h3 id="b-motor">B2 · Motor sem interface (inversão de dependência)</h3>
+<div class="grid2">
+<div class="card prob"><h4>Problema</h4><p>A lógica de instalação precisa informar etapa, progresso e mensagens, mas é usada por três clientes: a janela, o processo helper (sem janela, sem terminal) e os testes. Se o motor chamasse <code>print</code> ou conhecesse a janela, nenhum dos outros funcionaria.</p></div>
+<div class="card sol"><h4>Solução</h4><p>O motor <b>não imprime</b>. Recebe um <code>Sink</code> (A8) e fala só por ele. Quem usa decide o que fazer com cada aviso.</p></div>
+</div>
+<p>O resultado aparece no grafo de módulos: <code>core</code> só depende de <code>std</code>. O cabeçalho de <code>install.zig</code> registra a intenção: “sem <code>print</code>: tudo o que o usuário precisa saber sai pelo <code>Sink</code>”.</p>
+
+<h4>O mesmo contrato com outro destino: o helper</h4>
+<figure class="code"><figcaption><span>src/main.zig:180-196</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/main.zig">/// Sink do helper: transforma o registro em linhas `LOG` no stdout. Etapas e progresso ficam com a janela.
+const HelperSink = struct {
+    io: std.Io,
+    fn emit(self: *const HelperSink, kind: []const u8, msg: []const u8) void {
+        var buf: [300]u8 = undefined;
+        std.Io.File.stdout().writeStreamingAll(self.io, core.elevate.formatLine(&amp;buf, kind, msg)) catch {};
+    }
+    fn onStage(_: *anyopaque, _: core.sink.Stage) void {}
+    fn onProgress(_: *anyopaque, _: u64, _: u64) void {}
+    fn onLog(ctx: *anyopaque, msg: []const u8) void {
+        const self: *const HelperSink = @ptrCast(@alignCast(ctx));
+        self.emit(&quot;LOG&quot;, msg);
+    }
+    fn never(_: *anyopaque) bool {
+        return false;
+    }
+};</code></pre></figure>
+<p>No helper, o <code>Sink</code> transforma <code>log</code> em linhas do protocolo no stdout. Etapa e progresso são ignorados, porque quem mostra isso é a janela. <b>Nenhuma linha do motor mudou.</b></p>
+
+<h4>Outras três portas de injeção no mesmo estilo</h4>
+<table>
+<tr><th>Ponto de extensão</th><th>O que o motor recebe</th><th>Benefício</th></tr>
+<tr><td><code>feed.Source</code></td><td>URLs e prefixo confiável</td><td>Sandbox sem rede.</td></tr>
+<tr><td><code>install.Applier</code></td><td>Função que faz a escrita final</td><td>Trocar “escrever aqui” por “pedir ao helper” sem tocar em <code>installFrom</code>.</td></tr>
+<tr><td><code>feed.SpaceCheck</code></td><td>Função chamada com o tamanho do download</td><td><code>download</code> não precisa conhecer as regras de espaço do instalador.</td></tr>
+<tr><td><code>io: std.Io</code></td><td>O ambiente de I/O</td><td>Testes controlam o ambiente.</td></tr>
+</table>
+
+<!-- ============ B3 ============ -->
+<h3 id="b-ui-thread">B3 · Janela responsiva sem gastar CPU parada</h3>
+<div class="grid2">
+<div class="card prob"><h4>Problema</h4><p>Baixar 400 MB não pode congelar a janela. E uma janela parada não deve fazer o ventilador girar redesenhando 60 vezes por segundo.</p></div>
+<div class="card sol"><h4>Solução</h4><p>O trabalho roda numa thread que só escreve em átomos (A9). O laço principal <b>dorme</b> até chegar um evento e só desenha quando algo mudou.</p></div>
+</div>
+<figure class="code"><figcaption><span>src/main.zig:310-318</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/main.zig">    while (!app.quit) {
+        const now = platform.Platform.nowNs();
+        const step_ready = step_i &lt; steps.len and painted_once and now &gt;= wait_until and pending_shot == null;
+        var timeout: i32 = if (dirty or !painted_once or step_ready) 0 else if (app.animating()) 16 else -1;
+        if (timeout &lt; 0 and step_i &lt; steps.len) timeout = 20;
+        if (headless and timeout &lt; 0) timeout = 0;
+
+        events.clearRetainingCapacity();
+        try plat.poll(gpa, &amp;events, timeout);</code></pre></figure>
+<ul class="watch">
+<li><code>timeout = 0</code>: há trabalho a fazer agora (algo sujou a tela, é o primeiro quadro ou um passo do roteiro está pronto). Não espera.</li>
+<li><code>timeout = 16</code>: há animação em curso (consulta ou instalação rodando). Acorda a cada ~16 ms.</li>
+<li><code>timeout = -1</code>: nada acontecendo. <code>Platform.poll</code> chama <code>SDL_WaitEvent</code> e a thread dorme até chegar evento: <b>CPU perto de zero</b>.</li>
+</ul>
+<p>Quando a thread de trabalho avança, ela chama <code>wake_fn</code> → <code>Platform.wake</code> → <code>SDL_PushEvent</code>. Isso acorda o <code>SDL_WaitEvent</code>. O evento <code>.wake</code> marca <code>dirty = true</code>, o laço redesenha e lê os átomos.</p>
+
+<div class="callout concept"><b>Padrão: “sujo” + “dormir”</b>
+<p>Um bit <code>dirty</code> diz se é preciso desenhar. Eventos e <code>wake</code> o ligam, o desenho o desliga. Esse é o núcleo de qualquer interface eficiente em eventos.</p></div>
+
+<h4>Cancelamento cooperativo e o ponto sem volta</h4>
+<p>Cancelar não mata a thread: grava <code>cancel = true</code>, e o motor olha <code>sink.cancelled()</code> em pontos seguros (a cada bloco do download, antes de extrair, antes de instalar). Ao entrar em <code>.installing</code>, <code>Job.onStage</code> liga <code>point_of_no_return</code>, e <code>canCancel()</code> passa a devolver <code>false</code>. A interface mostra “Finalizando…” em vez do botão. Dar a opção só enquanto ela é segura evita um estado meio instalado.</p>
+
+<!-- ============ B4 ============ -->
+<h3 id="b-atomica">B4 · Instalação atômica com rollback</h3>
+<div class="grid2">
+<div class="card prob"><h4>Problema</h4><p>Copiar milhares de arquivos por cima de <code>/opt/kiro</code> pode falhar no meio (disco cheio, permissão, queda). O resultado seria um Kiro metade antigo, metade novo, sem como voltar.</p></div>
+<div class="card sol"><h4>Solução</h4><p>Preparar tudo ao lado (<code>/opt/kiro.novo</code>), e só então trocar com <code>rename</code>, que o sistema de arquivos faz numa operação. Cada passo tem desfazer.</p></div>
+</div>
+
+<svg class="diagram" viewBox="0 0 900 300" role="img" aria-label="Sequência de renomeações na troca de diretórios">
+  <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a90a8"/></marker></defs>
+  <text x="20" y="24" font-weight="700">/opt  (mesmo diretório pai, mesmo sistema de arquivos)</text>
+  <g>
+    <rect class="box" x="20" y="40" width="200" height="110" rx="8"/><text x="32" y="62" font-weight="700">0 · antes</text>
+    <text class="dim" x="32" y="84">kiro  (v1.5.49)</text><text class="dim" x="32" y="104">—</text>
+    <rect class="box" x="240" y="40" width="200" height="110" rx="8"/><text x="252" y="62" font-weight="700">1 · copiar</text>
+    <text class="dim" x="252" y="84">kiro  (v1.5.49)</text><text class="dim" x="252" y="104">kiro.novo (v1.5.50)</text><text class="dim" x="252" y="128">falhou? apaga .novo</text>
+    <rect class="box" x="460" y="40" width="200" height="110" rx="8"/><text x="472" y="62" font-weight="700">2 · rename</text>
+    <text class="dim" x="472" y="84">kiro.antigo (1.5.49)</text><text class="dim" x="472" y="104">kiro.novo (1.5.50)</text><text class="dim" x="472" y="128">(sem kiro por instantes)</text>
+    <rect class="box" x="680" y="40" width="200" height="110" rx="8"/><text x="692" y="62" font-weight="700">3 · rename</text>
+    <text class="dim" x="692" y="84">kiro.antigo (1.5.49)</text><text class="dim" x="692" y="104">kiro (1.5.50)</text><text class="dim" x="692" y="128">falhou? volta .antigo</text>
+  </g>
+  <path class="arrow" d="M222 95 L238 95" style="marker-end:url(#ah2)"/><path class="arrow" d="M442 95 L458 95" style="marker-end:url(#ah2)"/><path class="arrow" d="M662 95 L678 95" style="marker-end:url(#ah2)"/>
+  <rect class="box" x="20" y="180" width="420" height="100" rx="8"/><text x="32" y="204" font-weight="700">4 · trocar o link do comando</text>
+  <text class="dim" x="32" y="226">cria bin/kiro.novo → /opt/kiro/kiro e faz</text><text class="dim" x="32" y="244">rename sobre bin/kiro. Falhou? apaga o novo</text><text class="dim" x="32" y="262">e restaura .antigo.</text>
+  <rect class="box" x="460" y="180" width="420" height="100" rx="8"/><text x="472" y="204" font-weight="700">5 · apagar .antigo</text>
+  <text class="dim" x="472" y="226">Se falhar, a instalação já vale:</text><text class="dim" x="472" y="244">só registra um aviso (discardPrevious).</text>
+</svg>
+
+<h4>O código</h4>
+<figure class="code"><figcaption><span>src/core/install.zig:471-486</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">/// Troca `install_dir` por `staging`: `install_dir → previous` (se existia) e `staging → install_dir`.
+/// Em falha, desfaz o que já foi movido, remove `staging` e propaga o erro.
+fn swapDirs(io: Io, staging: []const u8, install_dir: []const u8, previous: []const u8, dest_existed: bool) !void {
+    const cwd = Dir.cwd();
+    if (dest_existed) {
+        cwd.rename(install_dir, cwd, previous, io) catch |err| {
+            cwd.deleteTree(io, staging) catch {};
+            return err;
+        };
+    }
+    cwd.rename(staging, cwd, install_dir, io) catch |err| {
+        if (dest_existed) cwd.rename(previous, cwd, install_dir, io) catch {};
+        cwd.deleteTree(io, staging) catch {};
+        return err;
+    };
+}</code></pre></figure>
+<ul class="watch">
+<li>Falha ao mover o antigo: apaga o <code>staging</code> e devolve o erro. O destino não foi tocado.</li>
+<li>Falha ao colocar o novo: <b>move o antigo de volta</b> e apaga o <code>staging</code>.</li>
+<li>Os erros dentro dos <code>catch {}</code> do desfazer são ignorados de propósito: já se está tratando uma falha, e o erro original é o que importa.</li>
+</ul>
+
+<figure class="code"><figcaption><span>src/core/install.zig:495-536</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">/// Copia `source_abs` para `&lt;install_dir&gt;.novo`, troca com o destino e atualiza `bin_link`.
+/// Em qualquer falha desfaz tudo e deixa o destino como estava. Não cria processos filhos.
+fn applyToSystem(io: Io, arena: Allocator, cfg: Config, source_abs: []const u8, installed_bin: []const u8, sink: Sink) !void {
+    try validateInstallDir(cfg.install_dir);
+    const cwd = Dir.cwd();
+    const staging = try std.fmt.allocPrint(arena, &quot;{s}.novo&quot;, .{cfg.install_dir});
+    const previous = try std.fmt.allocPrint(arena, &quot;{s}.antigo&quot;, .{cfg.install_dir});
+
+    cwd.createDirPath(io, std.fs.path.dirname(cfg.install_dir) orelse &quot;/&quot;) catch |err| {
+        sink.log(&quot;Não consegui criar a pasta pai de {s} ({s}).&quot;, .{ cfg.install_dir, @errorName(err) });
+        return Error.CommandFailed;
+    };
+    cwd.createDirPath(io, std.fs.path.dirname(cfg.bin_link) orelse &quot;/&quot;) catch |err| {
+        sink.log(&quot;Não consegui criar a pasta de {s} ({s}).&quot;, .{ cfg.bin_link, @errorName(err) });
+        return Error.CommandFailed;
+    };
+
+    // Remanescentes de execuções interrompidas.
+    cwd.deleteTree(io, staging) catch {};
+    cwd.deleteTree(io, previous) catch {};
+
+    copyTree(io, arena, source_abs, staging) catch |err| {
+        cwd.deleteTree(io, staging) catch {};
+        sink.log(&quot;A cópia para {s} falhou ({s}).&quot;, .{ staging, @errorName(err) });
+        return Error.CommandFailed;
+    };
+
+    const dest_existed = pathExists(io, cfg.install_dir);
+    swapDirs(io, staging, cfg.install_dir, previous, dest_existed) catch |err| {
+        sink.log(&quot;Não consegui trocar {s} ({s}).&quot;, .{ cfg.install_dir, @errorName(err) });
+        return Error.CommandFailed;
+    };
+
+    swapSymlink(io, installed_bin, cfg.bin_link) catch |err| {
+        sink.log(&quot;Não consegui criar o comando {s} ({s}).&quot;, .{ cfg.bin_link, @errorName(err) });
+        cwd.deleteTree(io, cfg.install_dir) catch {};
+        if (dest_existed) cwd.rename(previous, cwd, cfg.install_dir, io) catch {};
+        return Error.CommandFailed;
+    };
+
+    if (dest_existed) discardPrevious(io, previous, sink);
+}</code></pre></figure>
+<ul class="watch">
+<li>Antes de começar, apaga restos de execuções interrompidas (<code>.novo</code> e <code>.antigo</code>).</li>
+<li>Se a cópia falha, <code>deleteTree(staging)</code>: nada fica para trás.</li>
+<li>Se o link do comando falha <i>depois</i> da troca de diretórios, desfaz também a troca: apaga o diretório novo e devolve o <code>.antigo</code>.</li>
+<li>Todos os <code>rename</code> acontecem no <b>mesmo diretório pai</b>. É o que permite ao sistema operacional trocá-los de forma atômica; entre sistemas de arquivos diferentes um <code>rename</code> falharia.</li>
+</ul>
+
+<h4>O link simbólico também é trocado por <code>rename</code></h4>
+<figure class="code"><figcaption><span>src/core/install.zig:449-464</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">/// Faz `link_path` apontar para `target` de forma atômica: cria `&lt;link_path&gt;.novo` e o renomeia
+/// sobre `link_path`. Se o `rename` falhar, remove o link temporário e o link anterior fica como estava.
+fn swapSymlink(io: Io, target: []const u8, link_path: []const u8) !void {
+    const cwd = Dir.cwd();
+    if (std.fs.path.dirname(link_path)) |parent| try cwd.createDirPath(io, parent);
+
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const tmp_link = std.fmt.bufPrint(&amp;buf, &quot;{s}.novo&quot;, .{link_path}) catch return error.NameTooLong;
+    // Remanescente de uma execução interrompida (`symLink` não sobrescreve).
+    cwd.deleteFile(io, tmp_link) catch {};
+    try cwd.symLink(io, target, tmp_link, .{});
+    cwd.rename(tmp_link, cwd, link_path, io) catch |err| {
+        cwd.deleteFile(io, tmp_link) catch {};
+        return err;
+    };
+}</code></pre></figure>
+<p><code>ln -sfn</code> apaga e recria, deixando um instante sem link. Aqui o link novo é criado com outro nome e depois <code>rename</code> o coloca sobre o antigo numa operação. Quem executa <code>kiro</code> nesse instante vê o link velho ou o novo, nunca nenhum dos dois.</p>
+
+<div class="callout note"><b>Limites honestos (análise do código)</b>
+<p><b>1.</b> A troca de diretório são <i>dois</i> <code>rename</code> (<code>kiro → .antigo</code>, <code>.novo → kiro</code>). Entre eles, <code>/opt/kiro</code> não existe por um instante. O rollback cobre falhas de erro, não queda de energia ou <code>kill -9</code> nesse intervalo. Nesse caso, o próximo início apaga o <code>.novo</code> e o <code>.antigo</code> (que contém a versão anterior) e a pessoa reinstala. Uma troca verdadeiramente atômica entre dois diretórios usaria <code>renameat2</code> com <code>RENAME_EXCHANGE</code>, que o projeto não usa.<br><b>2.</b> A remoção de restos no início de <code>applyToSystem</code> apaga <code>.antigo</code> sem perguntar. Se uma execução anterior morreu entre os dois renames, esse <code>.antigo</code> era a única cópia da versão anterior.</p>
+<p>Isso são pontos para estudar, não defeitos comprovados: o projeto documenta que “falha em qualquer etapa desfaz o que foi feito” e é exatamente isso que o código garante.</p></div>
+
+<div class="callout try"><b>Exercício</b>
+<p>No teste <code>"a sandbox instala, atualiza e reinstala sem sair da pasta"</code>, que duas verificações provam que não sobrou lixo?</p>
+<details><summary>Resposta</summary><p>(1) <code>statFile("&lt;install_dir&gt;.novo")</code> deve dar <code>FileNotFound</code>; (2) a pasta <code>tmp/</code> deve estar vazia (o <code>iterate().next()</code> devolve <code>null</code>).</p></details></div>
+
+<!-- ============ B5 ============ -->
+<h3 id="b-privilegio">B5 · Separação de privilégio: janela comum, helper root</h3>
+<div class="grid2">
+<div class="card prob"><h4>Problema</h4><p>Escrever em <code>/opt</code> e <code>/usr/local/bin</code> exige root. Rodar a janela inteira como root amplia a superfície de ataque (SDL, FreeType, GPU, rede, tudo como root), e relançar a janela com <code>sudo</code> perde ambiente gráfico e confunde a pessoa.</p></div>
+<div class="card sol"><h4>Solução</h4><p>A janela, o download e a extração rodam como o seu usuário. Só o passo final de escrita roda num <b>processo auxiliar sem janela</b> (<code>kiro-install-gui --apply …</code>), iniciado por <code>pkexec</code> (ou <code>sudo -A</code>).</p></div>
+</div>
+
+<svg class="diagram" viewBox="0 0 900 330" role="img" aria-label="Fluxo entre a janela e o helper privilegiado">
+  <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8a90a8"/></marker></defs>
+  <rect class="box" x="20" y="20" width="360" height="290" rx="10"/><rect class="okb" x="20" y="20" width="360" height="290" rx="10"/>
+  <text x="36" y="46" font-weight="700">Processo da janela (seu usuário)</text>
+  <text class="dim" x="36" y="72">• consulta versão, baixa, extrai em tmp_base</text>
+  <text class="dim" x="36" y="92">• chooseHelper: precisa de privilégio?</text>
+  <text class="dim" x="36" y="112">• Job (thread) chama applyViaHelper</text>
+  <text class="dim" x="36" y="132">• lê o stdout do helper linha a linha</text>
+  <text class="dim" x="36" y="152">• traduz ERR/exit code em mensagem</text>
+  <rect class="box" x="520" y="20" width="360" height="290" rx="10"/><rect class="badb" x="520" y="20" width="360" height="290" rx="10"/>
+  <text x="536" y="46" font-weight="700">Helper --apply (root, sem janela)</text>
+  <text class="dim" x="536" y="72">• NÃO inicia SDL</text>
+  <text class="dim" x="536" y="92">• desconfia dos argumentos (validateApply)</text>
+  <text class="dim" x="536" y="112">• recusa se o Kiro está rodando</text>
+  <text class="dim" x="536" y="132">• applyToSystem (copiar, trocar, link)</text>
+  <text class="dim" x="536" y="152">• escreve LOG …, depois OK ou ERR …</text>
+  <path class="arrow" d="M382 120 L518 120" style="marker-end:url(#ah3)"/><text class="dim" x="394" y="108">pkexec exe --apply …</text>
+  <path class="arrow dash" d="M518 200 L382 200" style="marker-end:url(#ah3)"/><text class="dim" x="410" y="190">stdout: LOG/OK/ERR</text>
+  <text class="dim" x="394" y="224">argv: itens separados,</text><text class="dim" x="394" y="240">sem shell, sem env</text>
+  <text class="dim" x="394" y="268">saída: 0 ok · 1 falha · 2 args</text>
+</svg>
+
+<h4>1. Decidir se precisa elevar (função pura, testável)</h4>
+<figure class="code"><figcaption><span>src/core/elevate.zig:55-58</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/elevate.zig">/// Decisão pura: eleva somente se não está na sandbox, não é root e o destino exige privilégio.
+pub fn shouldElevate(in_sandbox: bool, already_root: bool, needs_elevation: bool) bool {
+    return !in_sandbox and !already_root and needs_elevation;
+}</code></pre></figure>
+<p>A decisão é uma função booleana pura, sem I/O, por isso tem teste direto. A parte com I/O (o diretório pai é gravável?) fica em <code>needsElevation</code>, que olha o diretório <b>pai</b>, não o conteúdo: apagar e recriar <code>/opt/kiro</code> depende de poder escrever em <code>/opt</code>.</p>
+
+<h4>2. Montar o comando sem shell</h4>
+<figure class="code"><figcaption><span>src/core/elevate.zig:112-137</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/elevate.zig">/// Monta o argv do helper:
+///   pkexec: [pkexec, exe_path, apply_args...]
+///   sudo:   [sudo, &quot;-A&quot;, exe_path, apply_args...]   (nunca &quot;-n&quot;)
+/// Sem `env` nem variáveis: o helper não tem janela, e a política polkit só casa com o caminho do
+/// binário. Cada argumento é um item separado, sem shell. Para `sudo`, o chamador define
+/// `SUDO_ASKPASS=&lt;sel.askpass&gt;` no ambiente do filho.
+pub fn buildHelperArgv(
+    arena: Allocator,
+    sel: Selection,
+    exe_path: []const u8,
+    apply_args: []const []const u8,
+) error{ OutOfMemory, NoElevationTool, NoAskpass }![]const []const u8 {
+    var argv: std.ArrayList([]const u8) = .empty;
+    switch (sel.tool) {
+        .none =&gt; return if (sel.sudo_without_askpass) error.NoAskpass else error.NoElevationTool,
+        .pkexec =&gt; try argv.append(arena, &quot;pkexec&quot;),
+        .sudo =&gt; {
+            if (sel.askpass == null) return error.NoAskpass;
+            try argv.append(arena, &quot;sudo&quot;);
+            try argv.append(arena, &quot;-A&quot;);
+        },
+    }
+    try argv.append(arena, exe_path);
+    try argv.appendSlice(arena, apply_args);
+    return argv.toOwnedSlice(arena);
+}</code></pre></figure>
+<ul class="watch">
+<li>Cada argumento é um item do array. Não existe <code>sh -c "…"</code>, então um caminho com espaço, <code>;</code> ou <code>$(…)</code> é só texto. O teste usa <code>/opt/k b; $(x)</code> para provar.</li>
+<li><code>sudo -A</code> (Askpass, senha por programa gráfico), nunca <code>-n</code>. O teste confere que nem <code>env</code> nem <code>-n</code> aparecem.</li>
+<li>Sem <code>env VAR=…</code> no comando: o README diz que o helper “não usa <code>env</code> nem recebe variáveis de ambiente”. O que chega ao root é o que o <code>pkexec</code> ou o <code>sudo</code> decidem repassar. A única variável que o projeto define é <code>SUDO_ASKPASS</code>, só no caso do <code>sudo</code>.</li>
+<li>Erros de configuração (<code>NoElevationTool</code>, <code>NoAskpass</code>) aparecem <i>antes</i> de baixar qualquer coisa.</li>
+</ul>
+
+<h4>3. Protocolo de linhas no stdout</h4>
+<figure class="code"><figcaption><span>src/core/elevate.zig:149-154</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/elevate.zig">pub fn parseLine(line: []const u8) Line {
+    if (std.mem.eql(u8, line, &quot;OK&quot;)) return .ok;
+    if (std.mem.startsWith(u8, line, &quot;LOG &quot;)) return .{ .log = line[4..] };
+    if (std.mem.startsWith(u8, line, &quot;ERR &quot;)) return .{ .err = line[4..] };
+    return .other;
+}</code></pre></figure>
+<p>O formato é minúsculo: <code>LOG texto</code>, <code>OK</code>, <code>ERR NomeDoErro</code>. Linhas que não seguem o protocolo (ruído do <code>pkexec</code>) viram <code>.other</code> e são ignoradas. <code>formatLine</code> troca quebras de linha por espaço, para que um texto de erro não forje uma segunda linha do protocolo.</p>
+
+<h4>4. Classificar o resultado: protocolo <i>e</i> código de saída</h4>
+<figure class="code"><figcaption><span>src/core/elevate.zig:175-183</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/elevate.zig">/// Resultado final do helper a partir do que se viu no stdout e do código de saída. Pura, para teste.
+pub fn classify(exit_code: ?u8, saw_ok: bool, err_name: ?[]const u8) HelperError!void {
+    if (exit_code == 0 and saw_ok) return;
+    if (err_name) |n| return errorFromName(n);
+    const code = exit_code orelse return error.ElevationFailed;
+    // pkexec: 126 = diálogo dispensado/não autorizado, 127 = não foi possível autenticar.
+    if (code == 126 or code == 127) return error.ElevationCancelled;
+    return if (code == 0) error.HelperFailed else error.ElevationFailed;
+}</code></pre></figure>
+<ul class="watch">
+<li>Sucesso exige <b>as duas</b> coisas: saída <code>0</code> e a linha <code>OK</code>. Um processo que morre com 0 sem dizer <code>OK</code> vira <code>HelperFailed</code>.</li>
+<li><code>pkexec</code> sai com 126 (diálogo dispensado) ou 127 (não autenticou): vira <code>ElevationCancelled</code>, que a janela mostra como “A autorização foi cancelada. Nada foi instalado.” e <b>continua aberta</b>.</li>
+</ul>
+
+<h4>5. O helper desconfia de tudo: <code>validateApply</code></h4>
+<p>O helper roda como root, mas seus argumentos vieram do usuário. Regra: cada valor é hostil até provar o contrário.</p>
+<figure class="code"><figcaption><span>src/core/install.zig:213-244</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">/// Confere os argumentos do helper privilegiado. Roda como root com valores controlados pelo usuário:
+/// recusa tudo que não for caminho canônico, origem que não seja uma pasta de verdade (nem link),
+/// executável fora da origem e sobreposição entre origem, destino, comando e atalho.
+pub fn validateApply(io: Io, cfg: Config, req: ApplyRequest) Error!void {
+    try validateInstallDir(cfg.install_dir);
+    try validateInstallDir(cfg.bin_link);
+    if (!isCanonicalAbs(cfg.install_dir) or !isCanonicalAbs(cfg.bin_link)) return Error.UnsafeInstallDir;
+    if (!isCanonicalAbs(req.source)) return Error.UnsafeSource;
+    if (req.with_desktop) {
+        try validateInstallDir(cfg.desktop_file);
+        if (!isCanonicalAbs(cfg.desktop_file)) return Error.UnsafeInstallDir;
+    }
+    const st = Dir.cwd().statFile(io, req.source, .{ .follow_symlinks = false }) catch return Error.UnsafeSource;
+    if (st.kind != .directory) return Error.UnsafeSource;
+    // Executável relativo, sem `..`, existente dentro da origem.
+    if (req.bin_rel.len == 0 or std.fs.path.isAbsolute(req.bin_rel)) return Error.UnsafeSource;
+    var it = std.mem.splitScalar(u8, req.bin_rel, &#x27;/&#x27;);
+    while (it.next()) |part| {
+        if (part.len == 0 or std.mem.eql(u8, part, &quot;.&quot;) or std.mem.eql(u8, part, &quot;..&quot;)) return Error.UnsafeSource;
+    }
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const bin_abs = std.fmt.bufPrint(&amp;buf, &quot;{s}/{s}&quot;, .{ req.source, req.bin_rel }) catch return Error.UnsafeSource;
+    _ = Dir.cwd().statFile(io, bin_abs, .{ .follow_symlinks = false }) catch return Error.UnsafeSource;
+    // O swap usa `&lt;dest&gt;.novo` e `&lt;dest&gt;.antigo` e apaga os dois: a origem não pode estar neles.
+    var sbuf: [2][std.fs.max_path_bytes]u8 = undefined;
+    const novo = std.fmt.bufPrint(&amp;sbuf[0], &quot;{s}.novo&quot;, .{cfg.install_dir}) catch return Error.UnsafeInstallDir;
+    const antigo = std.fmt.bufPrint(&amp;sbuf[1], &quot;{s}.antigo&quot;, .{cfg.install_dir}) catch return Error.UnsafeInstallDir;
+    if (overlaps(req.source, cfg.install_dir) or overlaps(req.source, novo) or overlaps(req.source, antigo)) return Error.UnsafeSource;
+    if (overlaps(cfg.bin_link, cfg.install_dir) or overlaps(cfg.bin_link, novo) or overlaps(cfg.bin_link, antigo)) return Error.UnsafeInstallDir;
+    if (req.with_desktop and (overlaps(cfg.desktop_file, cfg.install_dir) or overlaps(cfg.desktop_file, novo) or overlaps(cfg.desktop_file, antigo)))
+        return Error.UnsafeInstallDir;
+}</code></pre></figure>
+<table>
+<tr><th>Verificação</th><th>Ataque ou erro que evita</th></tr>
+<tr><td><code>isCanonicalAbs</code> em origem, destino, link e atalho</td><td>Caminhos como <code>/opt/../etc</code> ou <code>//x/./y</code> enganando comparações de prefixo.</td></tr>
+<tr><td><code>statFile(..., .follow_symlinks = false)</code> + <code>kind == .directory</code></td><td>Origem que é um link simbólico para outro lugar (por exemplo <code>/etc</code>), que root copiaria para dentro de <code>/opt</code>.</td></tr>
+<tr><td><code>bin_rel</code> relativo, sem <code>..</code>, existente na origem</td><td>Apontar o comando para um executável fora do pacote.</td></tr>
+<tr><td><code>overlaps</code> entre origem, destino, <code>.novo</code>, <code>.antigo</code>, link e atalho</td><td>O swap apaga <code>.novo</code> e <code>.antigo</code>; se a origem estivesse dentro deles, o helper apagaria os próprios dados. Link ou atalho dentro do destino seriam apagados na troca.</td></tr>
+<tr><td><code>validateInstallDir</code> (≥ 2 níveis)</td><td><code>--install-dir /</code> ou <code>/opt</code> seguido de um <code>deleteTree</code>.</td></tr>
+</table>
+<p>Em <code>main.zig</code>, <code>checkApply</code> exige <b>todos</b> os argumentos explicitamente (sem padrões) e devolve <code>rejected</code> com o nome do erro. <code>runApply</code> escreve <code>ERR &lt;nome&gt;</code> e sai com 2. Há testes para falta de argumento, origem relativa, origem que é link e destino <code>/opt</code>.</p>
+
+<h4>6. A política do polkit amarra a mensagem ao binário</h4>
+<figure class="code"><figcaption><span>release/kiro-install-gui.policy:8-18</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="release/kiro-install-gui.policy">  &lt;action id=&quot;br.labzig.kiro-install-gui.install&quot;&gt;
+    &lt;description&gt;Instalar ou atualizar o Kiro IDE&lt;/description&gt;
+    &lt;message&gt;É necessário autenticar para instalar ou atualizar o Kiro IDE&lt;/message&gt;
+    &lt;defaults&gt;
+      &lt;allow_any&gt;auth_admin&lt;/allow_any&gt;
+      &lt;allow_inactive&gt;auth_admin&lt;/allow_inactive&gt;
+      &lt;allow_active&gt;auth_admin_keep&lt;/allow_active&gt;
+    &lt;/defaults&gt;
+    &lt;annotate key=&quot;org.freedesktop.policykit.exec.path&quot;&gt;/usr/local/bin/kiro-install-gui&lt;/annotate&gt;
+    &lt;annotate key=&quot;org.freedesktop.policykit.exec.allow_gui&quot;&gt;false&lt;/annotate&gt;
+  &lt;/action&gt;</code></pre></figure>
+<p>O polkit mostra a mensagem “É necessário autenticar para instalar ou atualizar o Kiro IDE” somente quando o executável é exatamente <code>/usr/local/bin/kiro-install-gui</code> (<code>exec.path</code>). Rodando de outro caminho, a senha é pedida com a mensagem genérica do <code>pkexec</code>. Isso é uma limitação documentada no README. <code>exec.allow_gui=false</code> declara que o helper não precisa de ambiente gráfico.</p>
+
+<div class="callout note"><b>Para pensar: o que a validação não resolve</b>
+<p>A origem (<code>--apply &lt;pasta&gt;</code>) fica numa pasta temporária do usuário. Entre <code>validateApply</code> checar que ela é um diretório e <code>copyTree</code> lê-la, um usuário poderia trocar o conteúdo (uma janela de corrida, “TOCTOU”). Como a autorização de administrador (<code>auth_admin</code>) é pedida de qualquer forma, o ganho de um ataque desse tipo é limitado; ainda assim, é um bom ponto de estudo sobre onde a confiança termina. O projeto não afirma ter resolvido isso.</p></div>
+
+<div class="callout try"><b>Exercício</b>
+<p>Por que <code>runHelper</code> copia o nome do erro para <code>err_buf</code> em vez de guardar a fatia <code>n</code> diretamente?</p>
+<details><summary>Resposta</summary><p>O comentário no código diz: “<code>line</code> só vale até a próxima leitura”. <code>takeDelimiter</code> devolve uma fatia do buffer do leitor, que será sobrescrito na leitura seguinte. Guardar a fatia seria um ponteiro para dado que muda; copiar para <code>err_buf</code> dá uma cópia estável.</p></details></div>
+
+<!-- ============ B6 ============ -->
+<h3 id="b-confianca">B6 · Confiança zero: validar antes de causar efeito</h3>
+<div class="grid2">
+<div class="card prob"><h4>Problema</h4><p>O instalador baixa um arquivo da rede e o instala numa pasta do sistema. Cada etapa pode receber dado malformado ou malicioso.</p></div>
+<div class="card sol"><h4>Solução</h4><p>Defesa em camadas, na ordem do mais barato ao mais caro, e <b>antes</b> de tocar no destino.</p></div>
+</div>
+
+<table>
+<tr><th>#</th><th>Checagem</th><th>Onde</th><th>O que impede</th></tr>
+<tr><td>1</td><td>Prefixo confiável da URL</td><td><code>parseMetadata</code>, <code>download</code></td><td>Metadados (ou um redirecionamento do JSON) apontando para outro domínio. O teste usa <code>evil.example</code>.</td></tr>
+<tr><td>2</td><td>JSON com formato fixo + <code>SemanticVersion.parse</code></td><td><code>feed.zig</code></td><td>Resposta inesperada virar “versão” sem sentido.</td></tr>
+<tr><td>3</td><td>Pacote deve ser <code>.tar.gz</code> da versão atual</td><td><code>parseMetadata</code></td><td>Pegar o <code>certificate.pem</code> que aparece no mesmo JSON (o exemplo de teste inclui esse caso).</td></tr>
+<tr><td>4</td><td>Kiro não pode estar rodando</td><td><code>checkKiroNotRunning</code></td><td>Trocar arquivos de um programa em uso. Feito <i>antes</i> de baixar 400 MB.</td></tr>
+<tr><td>5</td><td>Espaço: 4× o tamanho do <code>.tar.gz</code>, no temporário e no destino</td><td><code>checkSpaceFor</code></td><td>Disco cheio no meio da cópia. Fator documentado: o pacote ocupa ≈ 2,5× extraído; exige-se 4× de folga.</td></tr>
+<tr><td>6</td><td>Número mágico gzip <code>1f 8b</code></td><td><code>checkArchive</code></td><td>Arquivo local que nem é gzip.</td></tr>
+<tr><td>7</td><td>Extração completa para pasta temporária</td><td><code>installFrom</code></td><td>Pacote truncado ou corrompido: falha com o destino intacto.</td></tr>
+<tr><td>8</td><td>Procurar o executável <code>kiro</code> no pacote</td><td><code>findBinary</code></td><td>Instalar um pacote sem o programa.</td></tr>
+</table>
+
+<h4>Descobrir se o Kiro está rodando, sem <code>ps</code> nem <code>pgrep</code></h4>
+<figure class="code"><figcaption><span>src/core/install.zig:309-326</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/install.zig">/// Recusa seguir se algum processo executa um binário dentro de `install_dir`.
+fn checkKiroNotRunning(io: Io, install_dir: []const u8, sink: Sink) !void {
+    var proc = Dir.openDirAbsolute(io, &quot;/proc&quot;, .{ .iterate = true }) catch return;
+    defer proc.close(io);
+    var it = proc.iterate();
+    while (try it.next(io)) |entry| {
+        if (entry.kind != .directory) continue;
+        const pid = std.fmt.parseInt(u32, entry.name, 10) catch continue;
+        var path_buf: [64]u8 = undefined;
+        const link = std.fmt.bufPrint(&amp;path_buf, &quot;/proc/{d}/exe&quot;, .{pid}) catch continue;
+        var target_buf: [std.fs.max_path_bytes]u8 = undefined;
+        const n = Dir.readLinkAbsolute(io, link, &amp;target_buf) catch continue;
+        if (isInside(target_buf[0..n], install_dir)) {
+            sink.log(&quot;O Kiro está em execução (pid {d}).&quot;, .{pid});
+            return Error.KiroRunning;
+        }
+    }
+}</code></pre></figure>
+<p>Para cada pasta numérica de <code>/proc</code>, lê o link simbólico <code>exe</code>, que aponta para o executável do processo, e vê se está dentro de <code>install_dir</code>. Não depende de nomes (<code>pgrep kiro</code> pegaria outros processos com “kiro” no nome), nem de comandos externos. <code>catch continue</code> ignora processos de outros usuários ou que sumiram durante a varredura. O teste de <code>isInside</code> cobre a fronteira de diretório (A6).</p>
+
+<h4>Comparação de versões</h4>
+<figure class="code"><figcaption><span>src/core/feed.zig:71-76</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/feed.zig">/// Verdadeiro se `latest` for estritamente maior que `installed`.
+pub fn isNewer(latest: []const u8, installed: []const u8) bool {
+    const l = std.SemanticVersion.parse(latest) catch return false;
+    const i = std.SemanticVersion.parse(installed) catch return true;
+    return l.order(i) == .gt;
+}</code></pre></figure>
+<p>Usa <code>std.SemanticVersion</code>, então <code>1.10.0 &gt; 1.9.9</code> (comparação numérica, não de texto). Se a versão instalada é ilegível, devolve <code>true</code>: na dúvida, oferece atualizar. Se a <i>nova</i> for ilegível, <code>false</code>: na dúvida, não instala algo desconhecido.</p>
+
+<div class="callout note"><b>Observação</b>
+<p>O projeto valida origem e formato, mas o código que li não verifica assinatura nem hash do pacote baixado. A confiança vem do domínio HTTPS e do prefixo. O JSON de exemplo menciona um <code>certificate.pem</code> na mesma pasta de release; usá-lo seria uma evolução possível, e eu não verifiquei se o servidor publica assinaturas utilizáveis.</p></div>
+
+<!-- ============ B7 ============ -->
+<h3 id="b-download">B7 · Download em streaming, cancelável e com progresso</h3>
+<figure class="code"><figcaption><span>src/core/feed.zig:177-207</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/core/feed.zig">/// Copia `total` bytes de `body` para `dest_path`, avisando o progresso a cada ponto percentual.
+fn pump(io: Io, body: *Io.Reader, dest_path: []const u8, total: u64, src: Source, sink: Sink) !void {
+    var out = try Dir.cwd().createFile(io, dest_path, .{});
+    defer out.close(io);
+    var out_buf: [64 * 1024]u8 = undefined;
+    var fw = out.writer(io, &amp;out_buf);
+
+    var done: u64 = 0;
+    var last_pct: u64 = 101;
+    sink.progress(0, total);
+    while (done &lt; total) {
+        if (sink.cancelled()) return Error.Canceled;
+        const n = body.stream(&amp;fw.interface, .limited64(@min(total - done, 1 &lt;&lt; 20))) catch |err| switch (err) {
+            error.EndOfStream =&gt; break,
+            else =&gt; {
+                sink.log(&quot;A conexão caiu durante o download.&quot;, .{});
+                return Error.DownloadIncomplete;
+            },
+        };
+        done += n;
+        const pct = if (total == 0) 100 else done * 100 / total;
+        if (pct != last_pct) {
+            last_pct = pct;
+            sink.progress(done, total);
+        }
+        if (src.chunk_delay_ms &gt; 0) Io.sleep(io, .fromMilliseconds(src.chunk_delay_ms), .awake) catch {};
+    }
+    try fw.interface.flush();
+    if (done != total) return Error.DownloadIncomplete;
+    sink.progress(total, total);
+}</code></pre></figure>
+<ol class="watch">
+<li><b>Bloco de até 1 MiB</b> (<code>.limited64(@min(total - done, 1 &lt;&lt; 20))</code>): nunca lê mais do que o falta, e a memória usada é constante (buffers de 64 KiB), qualquer que seja o tamanho do pacote.</li>
+<li><b>Cancelamento por bloco</b>: <code>if (sink.cancelled()) return Error.Canceled</code>. É preciso olhar a flag com frequência, mas não a cada byte.</li>
+<li><b>Progresso só quando muda um ponto percentual</b>: evita acordar a janela milhares de vezes por segundo. <code>last_pct</code> começa em 101 para garantir o primeiro aviso.</li>
+<li><b>Fim de stream antes do esperado</b> (<code>EndOfStream</code>) e erro de conexão viram <code>DownloadIncomplete</code>. O <code>if (done != total)</code> final cobre o caso em que o servidor corta cedo.</li>
+<li><code>fw.interface.flush()</code> antes de concluir: o buffer de escrita precisa ser esvaziado no disco.</li>
+<li><code>chunk_delay_ms</code> (só em <code>--slow</code>) dá tempo de ver a barra andar numa demonstração ou captura.</li>
+</ol>
+<p>A mesma função serve a <code>file://</code> e a HTTP: recebe um <code>*Io.Reader</code> genérico. Para HTTP, o pedido é <code>accept_encoding = .omit</code> (sem compressão de transporte) e exige <code>Content-Length</code>, porque o tamanho total é usado para checar espaço <i>antes</i> de gravar e para validar o final.</p>
+
+<!-- ============ B8 ============ -->
+<h3 id="b-ui">B8 · Interface em modo imediato, desenhada na GPU</h3>
+<div class="grid2">
+<div class="card prob"><h4>Problema</h4><p>Uma janela de instalador precisa de botões, barra, texto e acentos, em Linux, sem arrastar um toolkit (GTK/Qt) nem navegador embutido.</p></div>
+<div class="card sol"><h4>Solução</h4><p>SDL3 abre a janela e lê a entrada. A tela é uma função que, a cada quadro, diz onde pôr retângulos e texto. A GPU desenha os retângulos com poucas chamadas.</p></div>
+</div>
+
+<h4>Modo imediato: sem árvore de widgets</h4>
+<p>Em vez de criar objetos “Botão” e guardá-los, <code>paint</code> chama <code>ui.button("install", rect, "Instalar", …)</code> <b>todo quadro</b>. O botão não “existe” entre quadros. O que precisa lembrar (onde estavam os botões e qual está apertado) fica na estrutura <code>Ui</code>.</p>
+<figure class="code"><figcaption><span>src/ui/draw.zig:82-105</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/ui/draw.zig">    /// Alimenta o estado de ponteiro. Um clique só vale se o botão foi apertado e solto sobre o mesmo id.
+    pub fn event(self: *Ui, ev: platform.Event) void {
+        switch (ev) {
+            .mouse_move =&gt; |p| self.mouse = p,
+            .mouse_down =&gt; |d| {
+                self.mouse = d.pos;
+                if (d.button != .left) return;
+                self.pressed = if (self.hitAt(d.pos)) |h| h.id else null;
+            },
+            .mouse_up =&gt; |d| {
+                self.mouse = d.pos;
+                if (d.button != .left) return;
+                const was = self.pressed;
+                self.pressed = null;
+                if (was) |id| {
+                    if (self.hitAt(d.pos)) |h| {
+                        if (std.mem.eql(u8, h.id, id)) self.clicked = id;
+                    }
+                }
+            },
+            .focus_lost =&gt; self.pressed = null,
+            else =&gt; {},
+        }
+    }</code></pre></figure>
+<ul class="watch">
+<li>Os eventos de mouse valem sobre os retângulos do quadro <b>anterior</b> (<code>prev</code>). <code>beginFrame</code> troca <code>prev</code> e <code>cur</code> e limpa <code>cur</code>; <code>button</code> acrescenta em <code>cur</code>. É o preço do modo imediato: o evento chega antes de o quadro novo ser desenhado.</li>
+<li>Um <b>clique só vale</b> se o botão foi apertado e solto sobre o <i>mesmo</i> id. Quem aperta num botão e arrasta para fora, cancela, como em qualquer interface.</li>
+<li><code>hitAt</code> percorre de trás para frente: o último desenhado (o de cima) tem prioridade.</li>
+<li>Botões usam <b>ids de texto</b> (<code>"install"</code>, <code>"cancel"</code>). Isso é o que habilita o roteiro de testes (B9).</li>
+</ul>
+
+<h4>A cena: listas de primitivas</h4>
+<p><code>Scene</code> acumula três listas: <code>quads</code> (retângulos, círculos, anéis), <code>glyphs</code> (letras) e <code>verts</code> (triângulos). <code>Renderer.frame</code> envia as três por um único buffer de transferência e desenha cada lista, por camada, com <b>uma chamada instanciada</b>: um quad por instância, dois triângulos por quad. Há uma pilha de recorte (<code>pushClip</code>/<code>popClip</code>) e camadas (<code>newLayer</code>).</p>
+
+<h4>Formas por distância (SDF) no shader</h4>
+<p>A forma não vem de geometria: o fragment shader calcula a <i>distância assinada</i> até um retângulo arredondado e a converte em cobertura.</p>
+<figure class="code"><figcaption><span>shaders/quad.frag:11-14</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="shaders/quad.frag">float sd_round_box(vec2 p, vec2 half_size, float r) {
+    vec2 q = abs(p) - half_size + vec2(r);
+    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}</code></pre></figure>
+<p>Com <code>d</code> a distância até a borda, <code>clamp(0.5 - d, 0, 1)</code> dá antialiasing de 1 pixel. A mesma fórmula serve a retângulo, botão arredondado, círculo (raio = metade do lado) e anel (borda com preenchimento transparente). Uma única variante de shader cobre toda a interface.</p>
+
+<h4>Texto: FreeType + atlas</h4>
+<p>O <code>TextSystem</code> rasteriza cada glifo <b>uma vez</b> por tamanho e escala, e guarda a cobertura (1 byte por pixel) num atlas de 1024×1024. Desenhar uma letra é copiar um retângulo do atlas. Não há <i>shaping</i> (ligaduras, escritas complexas): um glifo por ponto de código, o que o projeto considera suficiente para o português. O texto UTF-8 é percorrido com <code>std.unicode.Utf8View</code>.</p>
+
+<h4>O atlas enche? Reinicia e refaz o quadro</h4>
+<figure class="code"><figcaption><span>src/main.zig:394-402</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/main.zig">            // Um reinício do atlas no meio do quadro invalida as posições dos glifos já emitidos: refaz.
+            ts.beginFrame();
+            var pass: u32 = 0;
+            while (pass &lt; 4) : (pass += 1) {
+                const resets_before = ts.resets_this_frame;
+                scene.reset();
+                try app.paint(logical[0], logical[1], t_ms);
+                if (ts.resets_this_frame == resets_before) break;
+            }</code></pre></figure>
+<p>Se o atlas lota no meio do quadro, ele é limpo e os glifos já emitidos ficam com coordenadas inválidas. O laço desenha de novo (até 4 vezes) até o quadro terminar sem reinício. Os testes de propriedade em <code>text.zig</code> afirmam que há no máximo um reinício por quadro e que o atlas nunca devolve <code>AtlasFull</code>.</p>
+
+<h4>Escala de tela (HiDPI)</h4>
+<p>As posições são em unidades <b>lógicas</b>; <code>scale</code> converte para pixels. <code>Ui.snap</code> arredonda a posição do glifo ao pixel físico, para o texto não ficar borrado. Se o monitor muda de escala, o evento <code>.scale_changed</code> recria o <code>TextSystem</code> com a nova escala.</p>
+
+<div class="callout try"><b>Exercício</b>
+<p>Em <code>Ui.button</code>, por que <code>down</code> exige <code>hovered</code> além de <code>pressed == id</code>?</p>
+<details><summary>Resposta</summary><p>Para o botão só parecer “afundado” enquanto o ponteiro continua sobre ele. Se você aperta e arrasta para fora, o estado visual volta ao normal, e ao soltar fora o clique não é entregue (regra do <code>mouse_up</code>).</p></details></div>
+
+<!-- ============ B9 ============ -->
+<h3 id="b-headless">B9 · Testar a interface sem humano e sem tela</h3>
+<div class="grid2">
+<div class="card prob"><h4>Problema</h4><p>Interfaces gráficas são difíceis de testar em CI, e testes baseados em coordenadas quebram a cada ajuste de layout.</p></div>
+<div class="card sol"><h4>Solução</h4><p><code>--headless</code> renderiza numa textura fora da tela. <code>--script</code> injeta passos como se fossem eventos do usuário, referindo botões por <b>id</b>, nunca por coordenada.</p></div>
+</div>
+<figure class="code"><figcaption><span>src/app/script.zig:20-51</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="src/app/script.zig">/// Passos separados por &quot;;&quot;. Espaços em volta são ignorados. As strings apontam para `src`.
+pub fn parse(arena: std.mem.Allocator, src: []const u8) Error![]const Step {
+    var out: std.ArrayList(Step) = .empty;
+    var it = std.mem.splitScalar(u8, src, &#x27;;&#x27;);
+    while (it.next()) |raw| {
+        const s = std.mem.trim(u8, raw, &quot; \t\r\n&quot;);
+        if (s.len == 0) continue;
+        const sp = std.mem.indexOfScalar(u8, s, &#x27; &#x27;);
+        const cmd = if (sp) |i| s[0..i] else s;
+        const arg = if (sp) |i| std.mem.trim(u8, s[i + 1 ..], &quot; \t&quot;) else &quot;&quot;;
+        if (std.mem.eql(u8, cmd, &quot;wait-idle&quot;)) {
+            try out.append(arena, .wait_idle);
+        } else if (std.mem.eql(u8, cmd, &quot;quit&quot;)) {
+            try out.append(arena, .quit);
+        } else if (std.mem.eql(u8, cmd, &quot;click&quot;)) {
+            if (arg.len == 0) return Error.MissingArgument;
+            try out.append(arena, .{ .click = arg });
+        } else if (std.mem.eql(u8, cmd, &quot;drop&quot;)) {
+            if (arg.len == 0) return Error.MissingArgument;
+            try out.append(arena, .{ .drop = arg });
+        } else if (std.mem.eql(u8, cmd, &quot;shot&quot;)) {
+            if (arg.len == 0) return Error.MissingArgument;
+            try out.append(arena, .{ .shot = arg });
+        } else if (std.mem.eql(u8, cmd, &quot;wait&quot;)) {
+            if (arg.len == 0) return Error.MissingArgument;
+            try out.append(arena, .{ .wait = std.fmt.parseInt(u32, arg, 10) catch return Error.BadNumber });
+        } else {
+            return Error.UnknownStep;
+        }
+    }
+    return out.items;
+}</code></pre></figure>
+<p>O mini-parser é um <code>splitScalar</code> por <code>;</code> e um <code>if/else</code> por comando. Cada passo vira uma variante de <code>Step</code>. O teste confere que <code>" click install ; wait-idle;shot /tmp/a b.png; wait 250 ;quit;"</code> produz 5 passos, e que um comando desconhecido ou faltando argumento dá erro.</p>
+
+<h4>O roteiro entra por último, como um evento</h4>
+<p>No laço principal, o passo atual vira chamadas a <code>app.event(...)</code> (mouse_move, mouse_down, mouse_up no centro do retângulo do botão). Ou seja, o teste percorre <b>o mesmo caminho</b> de um clique real: <code>Ui.event → takeClick → App.clicked</code>. Se o botão não aparece em 5 s, ou a instalação não termina em 120 s, o programa sai com código 1 e uma mensagem.</p>
+
+<h4>Teste ponta a ponta na sandbox</h4>
+<figure class="code"><figcaption><span>scripts/e2e.sh:13-24</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="scripts/e2e.sh">W=&quot;$(mktemp -d)&quot;; trap &#x27;rm -rf &quot;$W&quot;&#x27; EXIT
+SB=&quot;$W/sb&quot;
+run() { &quot;$BIN&quot; --sandbox &quot;$SB&quot; --headless &quot;$@&quot;; }
+fail() { echo &quot;FALHOU: $*&quot; &gt;&amp;2; exit 1; }
+ver() { sed -n &#x27;s/.*&quot;version&quot;:&quot;\([^&quot;]*\)&quot;.*/\1/p&#x27; &quot;$SB/opt/kiro/resources/app/package.json&quot;; }
+
+run --reset-sandbox --fake-installed 1.5.49 --script &quot;wait-idle; shot $W/a.png&quot; &gt;/dev/null 2&gt;&quot;$W/err&quot; || { grep -qi &quot;sdl\|gpu\|vulkan&quot; &quot;$W/err&quot; &amp;&amp; { echo &quot;sem GPU, pulando&quot;; exit 77; }; cat &quot;$W/err&quot;; exit 1; }
+[ &quot;$(ver)&quot; = 1.5.49 ] || fail &quot;versão inicial&quot;
+
+run --script &quot;wait-idle; click install; wait-idle&quot; &gt;/dev/null
+[ &quot;$(ver)&quot; = 1.5.50 ] || fail &quot;atualização para 1.5.50 (veio $(ver))&quot;
+[ -L &quot;$SB/bin/kiro&quot; ] &amp;&amp; [ -f &quot;$SB/applications/kiro.desktop&quot; ] || fail &quot;comando e atalho&quot;</code></pre></figure>
+<ul class="watch">
+<li><code>set -Eeuo pipefail</code> e <code>trap 'rm -rf "$W"' EXIT</code>: o script para no primeiro erro e limpa a pasta temporária.</li>
+<li>O script instala 1.5.49, atualiza para 1.5.50 (por clique), cancela no meio (<code>--slow</code>) e confere que <b>nada mudou</b>, instala pacote inválido e confere que <b>nada mudou</b>, e instala do zero.</li>
+<li>Se o ambiente não tem GPU (grep por <code>sdl|gpu|vulkan</code> no stderr), sai com <b>código 77</b>, a convenção para “teste pulado”. O <code>release.sh</code> trata 77 como erro, a menos que se passe <code>--sem-e2e</code>.</li>
+</ul>
+
+<div class="callout why"><b>Princípio</b>
+<p>Teste o contrato que importa (“cancelar não altera a instalação”), não a aparência. O e2e compara a versão em <code>package.json</code> antes e depois, não pixels.</p></div>
+
+<!-- ============ B10 ============ -->
+<h3 id="b-release">B10 · Release com portões de qualidade</h3>
+<p><code>scripts/release.sh</code> só produz um pacote se cada portão passar, nesta ordem:</p>
+<ol class="steps">
+<li><b>Testes</b>: <code>zig build test</code> (motor e interface).</li>
+<li><b>Compilação final</b>: <code>-Drelease=true -Dstrip=true</code>, e o binário deve executar <code>--help</code>.</li>
+<li><b>e2e no binário final</b>, na sandbox. Código 77 (sem GPU) reprova, salvo com <code>--sem-e2e</code>.</li>
+<li><b>Montagem</b>: binário, README, ícones, política polkit, <code>instalar.sh</code>, <code>remover.sh</code>, mais <code>DEPENDENCIAS.txt</code> (saída do <code>ldd</code>, com aviso para bibliotecas fora de <code>/usr/lib</code> e <code>/lib</code>).</li>
+<li><b>SHA256SUMS</b> de todos os arquivos.</li>
+<li><b>Empacotar</b>, <b>extrair numa pasta temporária</b>, conferir os hashes, rodar <code>--help</code> e rodar o e2e <b>no binário extraído</b>. A última prova testa o artefato que será entregue, não o que ficou na pasta de build.</li>
+</ol>
+
+<h4><code>instalar.sh</code>: elevar-se a si mesmo</h4>
+<figure class="code"><figcaption><span>release/instalar.sh:8-20</span><button class="copy" type="button">copiar</button></figcaption><pre><code class="zig" data-src="release/instalar.sh">set -Eeuo pipefail
+if [[ $EUID -ne 0 ]]; then
+  SELF=&quot;$(readlink -f &quot;${BASH_SOURCE[0]}&quot;)&quot;
+  if command -v sudo &gt;/dev/null 2&gt;&amp;1; then
+    printf &#x27;Precisa de root para instalar em /usr; pedindo a senha...\n&#x27;
+    exec sudo -- bash &quot;$SELF&quot; &quot;$@&quot;
+  elif command -v pkexec &gt;/dev/null 2&gt;&amp;1; then
+    printf &#x27;Precisa de root para instalar em /usr; pedindo a senha...\n&#x27;
+    exec pkexec bash &quot;$SELF&quot; &quot;$@&quot;
+  fi
+  printf &#x27;Erro: precisa de root e não há sudo nem pkexec. Rode como root: bash %s\n&#x27; &quot;$SELF&quot; &gt;&amp;2
+  exit 1
+fi</code></pre></figure>
+<ul class="watch">
+<li>Se não é root, o script se re-executa com <code>sudo</code> ou <code>pkexec</code> usando o <b>caminho resolvido</b> (<code>readlink -f</code>), e <code>exec</code> substitui o processo.</li>
+<li>Antes de copiar qualquer coisa, confere que todos os arquivos existem ao lado do script.</li>
+<li>Usa <code>install -Dm0755/0644</code>, que cria diretórios e define permissões em um passo.</li>
+<li>Remove a instalação antiga por usuário em <code>~/.local</code> (só os arquivos exatos), que esconderia o atalho do sistema. Para descobrir o usuário real, usa <code>SUDO_USER</code> ou <code>PKEXEC_UID</code>, e <code>getent passwd</code>.</li>
+</ul>
+<p>O script é <b>bash</b>, mas a instalação do Kiro em si não usa <code>sh</code> nem script: “A cópia, a troca de diretório e o link são feitos em Zig puro” (README). Sem <code>sh</code>, não há aspas a escapar nem comandos que dependem do <code>PATH</code> de quem chamou.</p>
+
+<!-- ============ B11 ============ -->
+<h3 id="b-detalhes">B11 · Catálogo de decisões pequenas</h3>
+<p>Detalhes que raramente aparecem em tutoriais e fazem a diferença numa máquina real. Todos estão no código ou nos comentários.</p>
+<table>
+<tr><th>Decisão</th><th>Motivo (do código/README)</th><th>Onde</th></tr>
+<tr><td><code>tmp_base</code> em <code>~/.cache/…</code>, não <code>/tmp</code></td><td><code>/tmp</code> costuma ser tmpfs pequeno e o pacote extraído tem centenas de MB.</td><td><code>Config.tmp_base</code></td></tr>
+<tr><td>Reaplicar permissões depois de <code>copyFile</code></td><td>O <code>umask</code> pode tirar o bit de execução.</td><td><code>copyTree</code></td></tr>
+<tr><td>Copiar links simbólicos como links, sem seguir</td><td>Preservar a estrutura do pacote e não escapar da pasta de origem.</td><td><code>copyTree</code></td></tr>
+<tr><td>Ícone só se o nome contém “kiro”</td><td>O <code>icon.png</code> genérico pertence a extensões de terceiros do VS Code.</td><td><code>iconRank</code></td></tr>
+<tr><td>Preferir o <code>kiro</code> na raiz do aplicativo a <code>bin/kiro</code></td><td>O da raiz é o binário Electron; o de <code>bin/</code> costuma ser script de linha de comando.</td><td><code>findBinary</code></td></tr>
+<tr><td>Falha em remover <code>.antigo</code> só avisa</td><td>A instalação já vale; apagar o backup é limpeza.</td><td><code>discardPrevious</code></td></tr>
+<tr><td>Se o espaço não pode ser consultado, não bloqueia</td><td>Diretório pode não existir ainda (<code>/opt</code> em sistema atípico).</td><td><code>checkFreeSpace</code></td></tr>
+<tr><td>Falha de autorização não mostra o último log</td><td>A última linha é de outra etapa e confundiria.</td><td><code>App.installFinished</code></td></tr>
+<tr><td>Janela nunca é root e é a única janela</td><td>Sem relançar com <code>sudo</code>; cancelar a senha deixa a janela aberta.</td><td>README, <code>elevate.zig</code></td></tr>
+<tr><td>Logs com tamanho fixo (64 × 200 bytes)</td><td>Sem alocação na thread de trabalho, sem corrida com a janela.</td><td><code>job.zig</code></td></tr>
+<tr><td>Arquivo <code>.tar.gz</code> arrastado para a janela</td><td>Permite instalar um pacote já baixado; só aceita <code>.tar.gz</code>/<code>.tgz</code>.</td><td><code>App.dropped</code></td></tr>
+</table>
+</section>
+
+<section id="cola-sec">
+<h2 id="cola"><span class="n">3</span>Cola rápida: construção de Zig → exemplo do projeto</h2>
+<table>
+<tr><th>Zig</th><th>Em uma frase</th><th>Onde ver</th></tr>
+<tr><td><code>const</code> / <code>var</code></td><td>Imutável / mutável. Prefira <code>const</code>.</td><td>todo lugar</td></tr>
+<tr><td><code>[]const u8</code></td><td>Fatia de bytes só leitura (a “string”).</td><td><code>Release.url</code></td></tr>
+<tr><td><code>[:0]const u8</code></td><td>Fatia terminada em zero (interop com C, argv).</td><td><code>parseArgs</code></td></tr>
+<tr><td><code>?T</code></td><td>Opcional.</td><td><code>installedVersion</code></td></tr>
+<tr><td><code>!T</code>, <code>E!T</code></td><td>Erro ou valor.</td><td><code>validateInstallDir</code></td></tr>
+<tr><td><code>try</code></td><td>Propaga o erro para quem chamou.</td><td>todo lugar</td></tr>
+<tr><td><code>catch |e| …</code></td><td>Trata o erro aqui.</td><td><code>fetchLatest</code></td></tr>
+<tr><td><code>defer</code> / <code>errdefer</code></td><td>Roda ao sair do escopo / só se sair com erro.</td><td><code>Job.start</code></td></tr>
+<tr><td><code>switch</code> exaustivo</td><td>O compilador exige cobrir todos os casos.</td><td><code>Stage.label</code></td></tr>
+<tr><td><code>union(enum)</code></td><td>Variante com dados.</td><td><code>script.Step</code>, <code>elevate.Line</code></td></tr>
+<tr><td><code>extern struct</code></td><td>Layout igual ao do C.</td><td><code>Statfs</code>, <code>scene.Quad</code></td></tr>
+<tr><td><code>comptime</code></td><td>Decidido na compilação.</td><td><code>Sink.log</code>, <code>fatal</code></td></tr>
+<tr><td><code>inline for</code></td><td>Laço desenrolado em tempo de compilação.</td><td><code>errorFromName</code></td></tr>
+<tr><td><code>anytype</code></td><td>Parâmetro genérico (tipo inferido).</td><td><code>Sink.log(…, args)</code></td></tr>
+<tr><td><code>*anyopaque</code></td><td>Ponteiro sem tipo (contexto de callback).</td><td><code>Sink.ctx</code></td></tr>
+<tr><td><code>@ptrCast(@alignCast(p))</code></td><td>Recupera o tipo do ponteiro opaco.</td><td><code>Job.onLog</code></td></tr>
+<tr><td><code>@embedFile</code></td><td>Arquivo vira bytes no binário.</td><td><code>gpu.zig</code>, <code>main.zig</code></td></tr>
+<tr><td><code>@import("c")</code></td><td>Módulo gerado a partir de cabeçalhos C.</td><td><code>platform.zig</code></td></tr>
+<tr><td><code>std.atomic.Value(T)</code></td><td>Valor compartilhado entre threads.</td><td><code>Job.state</code></td></tr>
+<tr><td><code>std.Thread.spawn</code></td><td>Cria thread.</td><td><code>Job.start</code></td></tr>
+<tr><td><code>ArenaAllocator</code></td><td>Aloca muito, libera tudo de uma vez.</td><td><code>Job.arena</code>, testes</td></tr>
+<tr><td><code>std.testing.*</code></td><td>Asserções, alocador que acusa vazamento, <code>tmpDir</code>.</td><td>qualquer <code>test</code></td></tr>
+<tr><td><code>noreturn</code></td><td>A função nunca volta.</td><td><code>fatal</code>, <code>runApply</code></td></tr>
+</table>
+</section>
+
+<section id="ex-sec">
+<h2 id="pratica"><span class="n">4</span>Pratique</h2>
+
+<h3 id="projetos">Mini-projetos guiados</h3>
+<p>Do mais simples ao mais ambicioso. Cada um usa uma técnica do guia. Para compilar e testar, você precisa de Zig 0.17.1; só o motor (<code>zig build test-core</code>) dispensa SDL e GPU.</p>
+<ol class="steps">
+<li><b>Nova mensagem de erro (fácil).</b> Adicione <code>error.PackageTooOld</code> a <code>install.Error</code> e uma frase em <code>describe</code>. Observe que, por causa do <code>inline for</code>, o protocolo do helper já reconhece o nome. <i>Teste:</i> escreva um teste em <code>elevate.zig</code> que passa <code>"PackageTooOld"</code> a <code>classify</code>.</li>
+<li><b>Novo passo de roteiro (fácil).</b> Acrescente <code>wait-banner</code> ou <code>expect-version &lt;v&gt;</code> em <code>script.zig</code>. Atualize <code>Step</code>, <code>parse</code> e o <code>switch</code> em <code>main.zig</code>. O compilador vai apontar onde o <code>switch</code> ficou incompleto.</li>
+<li><b>Hash do pacote (médio).</b> Depois de <code>feed.download</code>, calcule o SHA-256 com <code>std.crypto.hash.sha2.Sha256</code> durante o <code>pump</code> e compare com um valor informado. Pense: de onde vem o valor confiável? E onde o <code>Sink</code> reporta a falha?</li>
+<li><b>Troca realmente atômica (difícil).</b> Estude <code>renameat2</code> com <code>RENAME_EXCHANGE</code> via <code>std.os.linux</code> e substitua os dois <code>rename</code> de <code>swapDirs</code>. Mantenha o fallback para sistemas de arquivos sem suporte, e escreva testes na sandbox.</li>
+<li><b>Fechar a janela de corrida do helper (difícil).</b> Em vez de receber o caminho da pasta extraída, o helper poderia abrir o diretório como descritor e trabalhar a partir dele. Liste o que mudaria em <code>validateApply</code> e <code>copyTree</code>.</li>
+</ol>
+
+<h3 id="quiz">Quiz</h3>
+<p>Dez perguntas sobre o que você leu. <span id="score">0 / 0</span></p>
+<div class="quiz" id="quizbox"></div>
+</section>
+
+<section id="fim-sec">
+<h2 id="proximos"><span class="n">5</span>Para continuar</h2>
+<ul>
+<li><b>Leia o código nesta ordem:</b> <code>sink.zig</code> → <code>feed.zig</code> → <code>install.zig</code> (começando pelos testes) → <code>elevate.zig</code> → <code>job.zig</code> → <code>app.zig</code> → <code>main.zig</code>. Deixe <code>ui/</code> por último.</li>
+<li><b>Use os testes como documentação:</b> cada <code>test "…"</code> descreve uma regra do sistema em linguagem natural.</li>
+<li><b>Rode a sandbox:</b> <code>zig build run -- --dev --slow</code> e use <code>--help</code> para ver todas as opções.</li>
+<li><b>Documentação oficial do Zig:</b> <a href="https://ziglang.org/documentation/master/" target="_blank" rel="noopener">ziglang.org/documentation</a>. Escolha a versão que corresponde à do seu compilador. Para a API da biblioteca padrão, o código-fonte da própria <code>std</code> instalada com o compilador é a referência mais fiel.</li>
+<li><b>Para aprofundar:</b> <a href="https://ziglearn.org/" target="_blank" rel="noopener">ziglearn.org</a> cobre a linguagem em formato de tutorial. Ele pode estar defasado em relação à biblioteca padrão do Zig 0.17.</li>
+</ul>
+
+<footer>
+Gerado a partir do repositório <code>costawfmdev-ops/kiro-install-gui</code> no commit <code>5272fe1</code>. Os blocos de código são extraídos automaticamente dos arquivos-fonte (legenda = arquivo e linhas). As explicações são análises da leitura do código; não compilei nem executei o projeto ao gerar este guia.
+</footer>
+</section>
+
+</main>
+</div>
+
+<script>
+(function(){
+  // ---- tema
+  var root=document.documentElement,saved=null;
+  try{saved=localStorage.getItem('guia-theme')}catch(e){}
+  if(!saved&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)saved='light';
+  if(saved==='light')root.setAttribute('data-theme','light');
+  document.getElementById('theme').addEventListener('click',function(){
+    var l=root.getAttribute('data-theme')==='light';
+    if(l)root.removeAttribute('data-theme');else root.setAttribute('data-theme','light');
+    try{localStorage.setItem('guia-theme',l?'dark':'light')}catch(e){}
+  });
+
+  // ---- realce de sintaxe (Zig/GLSL)
+  var KW='addrspace align allowzero and anyframe anytype asm async await break callconv catch comptime const continue defer else enum errdefer error export extern fn for if inline linksection noalias nosuspend opaque or orelse packed pub resume return struct suspend switch test threadlocal try union unreachable usingnamespace var volatile while'.split(' ');
+  var TY='bool void noreturn type anyerror anyopaque u8 u16 u21 u32 u64 usize i8 i16 i32 i64 isize f32 f64 c_int c_uint null undefined true false vec2 vec3 vec4 float int uniform layout in out flat'.split(' ');
+  var base=/(\/\/[^\n]*)|(\\\\[^\n]*)|("(?:\\.|[^"\\\n])*")|('(?:\\.|[^'\\\n])')|(@[A-Za-z_]\w*)|\b(__KW__)\b|\b(__TY__)\b|(\b0x[0-9a-fA-F_]+\b|\b\d[\d_]*(?:\.\d+)?\b)|(\b[A-Z][A-Za-z0-9_]*\b)/g;
+  var rx=new RegExp(base.source.replace('__KW__',KW.join('|')).replace('__TY__',TY.join('|')),'g');
+  var CLS=[null,'tc','ts','ts','ts','tb','tk','tn','tn','tt'];
+  function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+  document.querySelectorAll('pre code').forEach(function(el){
+    var src=el.textContent,out='',last=0,m;
+    rx.lastIndex=0;
+    while((m=rx.exec(src))){
+      out+=esc(src.slice(last,m.index));
+      var g=1;while(g<m.length&&m[g]===undefined)g++;
+      out+='<span class="'+CLS[g]+'">'+esc(m[0])+'</span>';
+      last=m.index+m[0].length;
+    }
+    out+=esc(src.slice(last));
+    el.innerHTML=out;
+  });
+
+  // ---- copiar
+  document.querySelectorAll('button.copy').forEach(function(b){
+    b.addEventListener('click',function(){
+      var code=b.closest('figure').querySelector('code').textContent;
+      var done=function(){b.textContent='copiado';setTimeout(function(){b.textContent='copiar'},1200)};
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(code).then(done,function(){})}
+      else{var t=document.createElement('textarea');t.value=code;document.body.appendChild(t);t.select();try{document.execCommand('copy');done()}catch(e){}document.body.removeChild(t)}
+    });
+  });
+
+  // ---- sumário: item ativo, progresso e menu móvel
+  var links=[].slice.call(document.querySelectorAll('nav#toc a'));
+  var map={};links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a});
+  var heads=links.map(function(a){return document.getElementById(a.getAttribute('href').slice(1))}).filter(Boolean);
+  var bar=document.getElementById('bar');
+  function onScroll(){
+    var y=window.scrollY+80,cur=heads[0];
+    for(var i=0;i<heads.length;i++){if(heads[i].offsetTop<=y)cur=heads[i];else break}
+    links.forEach(function(a){a.classList.remove('active')});
+    if(cur&&map[cur.id]){map[cur.id].classList.add('active')}
+    var h=document.documentElement.scrollHeight-window.innerHeight;
+    bar.style.width=(h>0?Math.min(100,window.scrollY/h*100):0)+'%';
+  }
+  window.addEventListener('scroll',onScroll,{passive:true});onScroll();
+  var toc=document.getElementById('toc');
+  document.getElementById('menu').addEventListener('click',function(){toc.classList.toggle('open')});
+  toc.addEventListener('click',function(e){if(e.target.tagName==='A')toc.classList.remove('open')});
+
+  // ---- quiz
+  var Q=[
+   {q:'Por que <code>core</code> foi criado como módulo separado, só com <code>std</code>?',o:['Para o binário ficar menor','Para testar o motor com <code>zig build test-core</code> sem SDL nem GPU','Porque o Zig exige um módulo por pasta','Para poder rodar como root'],a:1,e:'O módulo <code>core</code> não importa <code>c</code>, então compila e testa sem SDL, GPU ou janela.'},
+   {q:'O que <code>errdefer page.destroy(job)</code> faz em <code>Job.start</code>?',o:['Destrói o Job sempre que a função termina','Destrói o Job só se um <code>try</code> posterior falhar','Destrói o Job ao fim do programa','Nada: é só um comentário executável'],a:1,e:'<code>errdefer</code> roda apenas quando a função retorna com erro. No sucesso, o Job continua vivo.'},
+   {q:'Por que <code>parseMetadata</code> usa <code>.allocate = .alloc_always</code>?',o:['Para ir mais rápido','Porque o JSON de entrada é liberado depois e as strings precisam ser copiadas','Para aceitar campos desconhecidos','Para validar a versão'],a:1,e:'Sem a cópia, as strings apontariam para dentro do buffer já liberado. Há um teste que prova que não apontam.'},
+   {q:'Em <code>isCanonicalAbs</code>, por que se usa <code>splitScalar</code> e não <code>tokenizeScalar</code>?',o:['splitScalar é mais rápido','splitScalar devolve pedaços vazios, o que permite detectar <code>//</code>','tokenizeScalar não existe em Zig','Para aceitar caminhos relativos'],a:1,e:'<code>tokenizeScalar</code> ignora vazios. Para provar que o caminho é canônico é preciso enxergá-los.'},
+   {q:'Por que a troca de diretório acontece em <code>&lt;destino&gt;.novo</code> no mesmo diretório pai?',o:['Por estética','Porque <code>rename</code> no mesmo sistema de arquivos é atômico e entre sistemas diferentes falharia','Porque <code>/tmp</code> é proibido','Para o link simbólico funcionar'],a:1,e:'O <code>rename</code> só é uma troca única quando origem e destino estão no mesmo sistema de arquivos.'},
+   {q:'Qual a razão principal de usar um helper <code>--apply</code> em vez de rodar a janela como root?',o:['Root não consegue abrir janelas SDL','Reduzir o código que roda com privilégio ao passo final de escrita','pkexec exige dois processos','O polkit proíbe interfaces gráficas'],a:1,e:'Só a parte mínima e validada roda como root. SDL, FreeType, rede e extração rodam com o seu usuário.'},
+   {q:'O helper devolveu saída 0, mas nenhuma linha <code>OK</code>. O que <code>classify</code> retorna?',o:['Sucesso','<code>error.HelperFailed</code>','<code>error.ElevationCancelled</code>','<code>error.Canceled</code>'],a:1,e:'Sucesso exige saída 0 <i>e</i> a linha OK. Sem OK com saída 0 é <code>HelperFailed</code>.'},
+   {q:'Como a thread de trabalho garante que a janela nunca lê uma linha de log pela metade?',o:['Com um mutex','Grava a linha inteira e só depois publica o contador com <code>.release</code>','Usando <code>sleep</code>','Alocando cada linha no heap'],a:1,e:'A janela lê o contador com <code>.acquire</code> e só olha as linhas já publicadas. Isso funciona com um único escritor.'},
+   {q:'No laço principal, o que significa <code>timeout = -1</code>?',o:['Sair do programa','Nada a fazer: dormir até chegar um evento (<code>SDL_WaitEvent</code>)','Redesenhar o mais rápido possível','Erro de configuração'],a:1,e:'Com nada sujo e sem animação, a thread dorme. A thread de trabalho a acorda com <code>wake</code>.'},
+   {q:'Por que o roteiro de testes referencia botões por id e não por coordenadas?',o:['Porque SDL não tem coordenadas','Para o teste não quebrar quando o layout mudar','Para economizar memória','Porque o glslc exige'],a:1,e:'O id é o contrato. Ele também percorre o mesmo caminho de um clique real.'}
+  ];
+  var box=document.getElementById('quizbox'),score=document.getElementById('score'),ans=0,right=0;
+  Q.forEach(function(it,i){
+    var d=document.createElement('div');d.className='q';
+    var h='<p>'+(i+1)+'. '+it.q+'</p>';
+    it.o.forEach(function(o,j){h+='<label><input type="radio" name="q'+i+'" value="'+j+'"> '+o+'</label>'});
+    h+='<div class="fb"></div>';d.innerHTML=h;box.appendChild(d);
+    d.addEventListener('change',function(ev){
+      if(d.dataset.done)return;d.dataset.done='1';ans++;
+      var ok=+ev.target.value===it.a;if(ok)right++;
+      var fb=d.querySelector('.fb');fb.className='fb '+(ok?'ok':'bad');
+      fb.innerHTML=(ok?'Correto. ':'Não é essa. ')+it.e;
+      d.querySelectorAll('input').forEach(function(x){x.disabled=true});
+      score.textContent=right+' / '+Q.length+' (respondidas: '+ans+')';
+    });
+  });
+  score.textContent='0 / '+Q.length;
+})();
+</script>
+</body>
+</html>
