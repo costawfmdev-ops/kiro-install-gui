@@ -1,6 +1,7 @@
 // Coleta as promoções do Xbox (mercado BR), mantém um histórico próprio de preços
 // e grava deals.json + history.json na raiz. Roda no servidor (Node 18+): sem CORS.
 import { readFile, writeFile } from "node:fs/promises";
+import { lookupHours, lookupCritic } from "./lib.mjs";
 
 const MARKET = "BR", LOCALE = "pt-BR", MAX_PAGES = 600;
 const URL_ = `https://emerald.xboxservices.com/xboxcomfd/browse?locale=${LOCALE}`;
@@ -75,6 +76,17 @@ for (const g of items.values()) {
   if (h.low < g.price) g.low = h.low;
   if (h.msrp0 !== g.msrp) g.msrp0 = h.msrp0;
 }
+
+// ---- bases curadas: horas (data/hours.json) e nota da crítica (data/critics.json) ----
+const readJSON = async (name, fallback) => { try { return JSON.parse(await readFile(new URL("../data/" + name, import.meta.url), "utf8")); } catch { return fallback; } };
+const hoursDb = await readJSON("hours.json", {});
+const criticsDb = (await readJSON("critics.json", { titles: {} })).titles;
+let nHours = 0, nCritic = 0;
+for (const g of items.values()) {
+  const h = lookupHours(g.title, hoursDb); if (h) { g.hours = h; nHours++; }
+  const c = lookupCritic(g.title, g.released ? +g.released.slice(0, 4) : null, criticsDb); if (c) { g.critic = c; nCritic++; }
+}
+console.log(`horas curadas: ${nHours} · nota da crítica: ${nCritic}`);
 
 const out = {
   generatedAt: new Date().toISOString(), market: MARKET, currency: "BRL",

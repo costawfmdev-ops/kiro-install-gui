@@ -62,7 +62,7 @@ details p{margin:6px 0;max-width:900px} code{background:#222a35;padding:1px 5px;
       <option value="perHour">Menor preço por hora</option>
       <option value="disc">Maior desconto</option>
       <option value="price">Menor preço</option>
-      <option value="rating">Melhor nota</option>
+      <option value="rating">Melhor nota (usuários + crítica)</option>
       <option value="ends">Acaba primeiro</option>
       <option value="released">Mais recentes</option>
       <option value="title">Título (A-Z)</option>
@@ -91,11 +91,12 @@ details p{margin:6px 0;max-width:900px} code{background:#222a35;padding:1px 5px;
 <details>
   <summary>Como o score é calculado e de onde vêm os dados</summary>
   <p><b>Score (0–100)</b> é a posição percentil do jogo entre todas as ofertas (100 = melhor da lista, 50 = mediano), calculada sobre o valor <code>qualidade × confiança × horas ÷ preço</code>. Por ser um percentil, a escala não satura em 100.</p>
-  <p><b>Qualidade:</b> nota (0–5) suavizada por média bayesiana (<code>(nota×n + 3,5×50)/(n+50)</code>), convertida para 0–1 com 2,5★ = 0 e 5★ = 1 e elevada ao "rigor com a nota" (padrão 2). <b>Confiança:</b> cresce com o log do número de avaliações e chega a 1 com 1.000 ou mais. <b>Horas:</b> duração real quando conhecida (base embutida); senão, preço cheio ÷ R$ 8, entre 2 h e 60 h (máx. 30 h para pacotes/edições), marcada com "~". O "peso da duração" é o expoente aplicado às horas (0 ignora a duração). <b>Preço:</b> no mínimo R$ 5 no cálculo. Gêneros favoritados (☆) recebem +30%.</p>
+  <p><b>Qualidade:</b> nota dos usuários (0–5) suavizada por média bayesiana (<code>(nota×n + 3,5×50)/(n+50)</code>). Quando há nota da crítica, a nota combinada é 60% usuários + 40% crítica (crítica ÷ 20) e a confiança sobe 0,3. O resultado vai de 2,5★ = 0 a 5★ = 1 e é elevado ao "rigor com a nota" (padrão 2). <b>Confiança:</b> cresce com o log do número de avaliações e chega a 1 com 1.000 ou mais. <b>Horas:</b> duração curada quando existe (cerca de 300 jogos, os mais avaliados); senão, preço cheio ÷ R$ 8, entre 2 h e 60 h (máx. 30 h para pacotes/edições), marcada com "~". O "peso da duração" é o expoente aplicado às horas (0 ignora a duração). <b>Preço:</b> no mínimo R$ 5 no cálculo. Gêneros favoritados (☆) recebem +30%.</p>
+  <p><b>Horas curadas</b> são estimativas feitas à mão (arquivo <code>data/hours.json</code>): campanha principal para jogos lineares, ponto médio entre "só a história" e "história + extras" para mundos abertos e RPGs, e um tempo típico para jogos online sem fim. Pacotes somam os jogos incluídos. Não são medições do HowLongToBeat e podem errar em algumas horas. <b>Nota da crítica</b> vem do Wikidata (mediana das notas em escala 0–100, escolhendo o jogo de ano de lançamento mais próximo) e cobre cerca de 40% das ofertas.</p>
   <p><b>Game Pass:</b> se você não assina, o jogo conta normalmente. Se assina, os jogos incluídos são ocultados, pois você já pode jogá-los sem comprar.</p>
   <p><b>Histórico de preços:</b> o job que atualiza as ofertas registra o menor preço e o primeiro preço cheio de cada jogo desde o início da coleta. O selo "mínimo histórico" só aparece depois de 14 dias de coleta, para não marcar tudo no primeiro dia. Se o preço cheio subiu desde que o jogo foi visto pela primeira vez, o desconto é calculado sobre o preço cheio mais baixo registrado e o card mostra "preço cheio subiu".</p>
   <p><b>Outras marcas:</b> "pacote/edição" (nome indica bundle, coleção, deluxe etc., cujo preço cheio infla a estimativa de horas), "lançamento recente" (menos de 12 meses) e "acaba em N d" (3 dias ou menos).</p>
-  <p><b>Dados:</b> a lista (mercado BR) vem de <code>deals.json</code>, atualizado a cada 6 horas por um job do GitHub a partir da loja do Xbox, e fica em cache no navegador para uso offline. Sem internet e sem cache, aparece uma lista de <u>exemplo</u> (preços aproximados). A loja não informa duração nem nota da crítica. Você também pode importar um JSON <code>[{"id","title","price","msrp","low","rating","ratings","hours","genre","gamepass"}]</code>. Suas preferências e a lista "já tenho" ficam só neste navegador.</p>
+  <p><b>Dados:</b> a lista (mercado BR) vem de <code>deals.json</code>, atualizado a cada 6 horas por um job do GitHub a partir da loja do Xbox, e fica em cache no navegador para uso offline. Sem internet e sem cache, aparece uma lista de <u>exemplo</u> (preços aproximados). Você também pode importar um JSON <code>[{"id","title","price","msrp","low","rating","ratings","hours","genre","gamepass"}]</code>. Suas preferências e a lista "já tenho" ficam só neste navegador.</p>
 </details>
 
 <script>
@@ -157,7 +158,9 @@ function enrich(g){
   const ref = (g.msrp0 && g.msrp0<msrpNow) ? g.msrp0 : msrpNow;      // preço cheio mais baixo já registrado
   const n = Number(g.ratings)||0, r = Number(g.rating)||0;
   const bayes = r>0 ? (r*n + PRIOR_MEAN*PRIOR_N)/(n+PRIOR_N) : PRIOR_MEAN;
-  const conf = Math.min(1, Math.log10(1+n)/Math.log10(1+1000));
+  const critic = Number(g.critic)>0 ? Number(g.critic) : null;                // nota da crítica, 0–100
+  const blended = critic ? 0.6*bayes + 0.4*(critic/20) : bayes;                // usuários 60% + crítica 40% (escala 0–5)
+  const conf = Math.min(1, Math.log10(1+n)/Math.log10(1+1000) + (critic?0.3:0)); // a crítica reforça jogos com poucas avaliações
   const bundle = BUNDLE_RE.test(g.title||"");
   const hoursKnown = Number(g.hours)>0;
   const hours = hoursKnown ? Number(g.hours) : clamp(ref/8, 2, bundle?30:60);
@@ -168,13 +171,13 @@ function enrich(g){
   let atLow = false;
   if(g.low!=null) atLow = price<=Number(g.low)+0.005;                 // histórico explícito (exemplo/importado)
   else if(STATE.trackDays>=LOW_AFTER_DAYS && g.id && !/^(seed|imp)/.test(g.id)) atLow = true; // sem "low" = menor preço já visto
-  return {...g, price, msrp:ref, bayes, conf, bundle, hours:Math.round(hours*10)/10, hoursKnown,
+  return {...g, price, msrp:ref, bayes, blended, critic, conf, bundle, hours:Math.round(hours*10)/10, hoursKnown,
     disc: ref>0 ? Math.max(0,Math.round((1-price/ref)*100)) : 0,
     inflated: !!(g.msrp0 && g.msrp0<msrpNow*0.87), msrpNow,
     perHour: price/hours, atLow, endsAt, daysLeft,
     year: rel&&!isNaN(rel) ? rel.getUTCFullYear() : null,
     recent: ageDays!=null && ageDays<365,
-    q0: clamp((bayes-2.5)/2.5,0,1)};
+    q0: clamp((blended-2.5)/2.5,0,1)};
 }
 /* ---------- score (depende das preferências) ---------- */
 function rescore(){
@@ -218,7 +221,7 @@ async function syncLive(manual){
     const items = (Array.isArray(data.items)?data.items:[]).filter(g=>g&&g.title&&Number.isFinite(+g.price)&&+g.price>0);
     if(!items.length) throw new Error("arquivo de ofertas vazio ou em formato desconhecido");
     const base = new Map([...SEED, ...STATE.items.filter(i=>i.hours)].map(g=>[norm(g.title),g]));
-    items.forEach(p=>{const b=base.get(norm(p.title)); if(b) p.hours=b.hours;});   // horas reais da base embutida
+    items.forEach(p=>{const b=base.get(norm(p.title)); if(b && !p.hours) p.hours=b.hours;});   // horas da base embutida, se não vieram curadas
     const at = data.generatedAt||new Date().toISOString();
     const trackDays = data.trackingSince ? Math.max(0,Math.floor((new Date(at)-new Date(data.trackingSince))/DAY)) : 0;
     STATE = {items, source:"Xbox Store ("+(data.market||CFG.market)+")", at, trackDays};
@@ -257,7 +260,7 @@ const SORTS = {
   perHour:(a,b)=>a.perHour-b.perHour,
   disc:(a,b)=>b.disc-a.disc,
   price:(a,b)=>a.price-b.price,
-  rating:(a,b)=>b.bayes-a.bayes,
+  rating:(a,b)=>b.blended-a.blended,
   ends:(a,b)=>(a.endsAt?+a.endsAt:Infinity)-(b.endsAt?+b.endsAt:Infinity),
   released:(a,b)=>(b.year||0)-(a.year||0),
   title:(a,b)=>a.title.localeCompare(b.title,"pt-BR")
@@ -275,7 +278,7 @@ function render(){
   const rank = new Map([...ALL].sort(SORTS.score).map((g,i)=>[g.id,i+1]));
   const list = ALL.filter(g =>
     (!q||norm(g.title).includes(q)) && (!genre||g.genre===genre) && g.price<=pmax &&
-    g.disc>=dmin && g.bayes>=rmin && !(hideGp&&g.gamepass) && !(low&&!g.atLow) && !(nobundle&&g.bundle) &&
+    g.disc>=dmin && g.blended>=rmin && !(hideGp&&g.gamepass) && !(low&&!g.atLow) && !(nobundle&&g.bundle) &&
     (!plat || !g.platforms || !g.platforms.length || g.platforms.includes(plat)) &&
     (!endsin || (g.daysLeft!=null && g.daysLeft<=endsin)) &&
     (showown || !owned.has(g.id))
@@ -302,8 +305,9 @@ function render(){
       <div class="sc" title="Score ${g.score}/100"><i style="width:${g.score}%"></i></div>
       <div class="m">
         <span>Score: <b>${g.score}</b>/100</span>
-        <span>Nota: <b>${g.bayes.toFixed(2)}★</b> (${(g.ratings||0).toLocaleString("pt-BR")})</span>
-        <span>Duração: <b>${g.hoursKnown?"":"~"}${g.hours} h</b></span>
+        <span>Usuários: <b>${g.bayes.toFixed(2)}★</b> (${(g.ratings||0).toLocaleString("pt-BR")})</span>
+        <span>Crítica: <b>${g.critic?g.critic+"/100":"—"}</b></span>
+        <span title="${g.hoursKnown?"Duração curada":"Estimada pelo preço cheio"}">Duração: <b>${g.hoursKnown?"":"~"}${g.hours} h</b></span>
         <span>Por hora: <b>${fmt(g.perHour)}</b></span>
         ${g.endsAt?`<span style="grid-column:1/-1">Termina: <b>${g.endsAt.toLocaleDateString("pt-BR")}</b></span>`:""}
       </div>
