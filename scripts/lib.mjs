@@ -8,6 +8,14 @@ export const core = s => norm(s).replace(EDITION, " ").replace(/\s+/g, " ").trim
 // Sufixos que indicam só outra edição do mesmo jogo (não um pacote com outros jogos).
 const SAME_GAME_REST = new Set(["premium", "gold", "ouro", "elite", "suprema", "de luxo", "ed lancamento", "versao", "jogo do ano", "para launcher"]);
 
+/** Se `want` é o mesmo jogo que `name` (iguais, ou só difere por sufixo de edição como "gold"/"premium"). Retorna o título-base ou null. */
+export function sameGameBase(want, name) {
+  const n = core(name);
+  if (want === n) return n;
+  if (want.startsWith(n + " ") && SAME_GAME_REST.has(want.slice(n.length + 1))) return n;
+  return null;
+}
+
 /** Horas curadas (data/hours.json: { "titulo-base": horas }). */
 export function lookupHours(title, hours) {
   const c = core(title);

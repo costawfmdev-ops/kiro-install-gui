@@ -1,7 +1,7 @@
 // Coleta as promoções do Xbox (mercado BR), mantém um histórico próprio de preços
 // e grava deals.json + history.json na raiz. Roda no servidor (Node 18+): sem CORS.
 import { readFile, writeFile } from "node:fs/promises";
-import { lookupHours, lookupCritic } from "./lib.mjs";
+import { core, lookupHours, lookupCritic } from "./lib.mjs";
 
 const MARKET = "BR", LOCALE = "pt-BR", MAX_PAGES = 600;
 const URL_ = `https://emerald.xboxservices.com/xboxcomfd/browse?locale=${LOCALE}`;
@@ -83,10 +83,34 @@ const hoursDb = await readJSON("hours.json", {});
 const criticsDb = (await readJSON("critics.json", { titles: {} })).titles;
 let nHours = 0, nCritic = 0;
 for (const g of items.values()) {
-  const h = lookupHours(g.title, hoursDb); if (h) { g.hours = h; nHours++; }
+  const h = lookupHours(g.title, hoursDb); if (h) { g.hours = h; g.hsrc = "c"; nHours++; }
   const c = lookupCritic(g.title, g.released ? +g.released.slice(0, 4) : null, criticsDb); if (c) { Object.assign(g, c); nCritic++; }
 }
 console.log(`horas curadas: ${nHours} · nota da crítica: ${nCritic} (OpenCritic: ${[...items.values()].filter(g => g.src === "oc").length}, com link: ${[...items.values()].filter(g => g.ocid).length})`);
+
+// ---- Steam (data/steam.json, mantido por scripts/fetch_steam.mjs) ----
+const steamDb = await readJSON("steam.json", { items: {}, prices: {} });
+const idCore = new Map([...items.values()].map(g => [g.id, core(g.title)]));
+const steamByCore = new Map();
+for (const [id, e] of Object.entries(steamDb.items)) { if (!e.app) continue; const k = e.k || idCore.get(id); if (k) steamByCore.set(k, e); }
+for (const g of items.values()) {
+  const e = steamByCore.get(core(g.title)); if (!e) continue;
+  g.sid = e.app;
+  const pr = steamDb.prices?.[e.app]; if (pr) { g.sp = pr[0]; if (pr[1] > pr[0]) g.sm = pr[1]; }
+  const n = (e.pos || 0) + (e.neg || 0);
+  if (n > 0) { g.sr = Math.round(100 * e.pos / n); g.sn = n; }
+  if (e.avg > 0) g.sav = e.avg;
+  if (e.med > 0) g.smd = e.med;
+}
+// Horas a partir da MEDIANA de tempo de jogo da Steam (mais robusta que a média), calibrada contra as horas curadas à mão
+// (fator = mediana de curada ÷ mediana da Steam; erro típico ~1,5x nos jogos de calibração).
+const ratios = [...items.values()].filter(g => g.hsrc === "c" && g.smd > 0 && g.sn >= 500).map(g => g.hours / g.smd).sort((a, b) => a - b);
+const K = ratios.length >= 20 ? ratios[Math.floor(ratios.length / 2)] : null;
+let nSteamHours = 0;
+if (K) for (const g of items.values()) {
+  if (g.hsrc !== "c" && g.smd > 0 && g.sn >= 300) { g.hours = Math.min(120, Math.max(2, Math.round(g.smd * K * 2) / 2)); g.hsrc = "s"; nSteamHours++; }
+}
+console.log(`Steam: ${[...items.values()].filter(g => g.sid).length} jogos casados · horas pela Steam: ${nSteamHours} (fator ${K ? K.toFixed(2) : "n/d"}, base ${ratios.length})`);
 
 const out = {
   generatedAt: new Date().toISOString(), market: MARKET, currency: "BRL",
