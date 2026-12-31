@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ofertas Xbox · custo-benefício</title>
+<style>
+:root{--bg:#0e1116;--card:#171c24;--bd:#262d38;--tx:#e6e9ee;--mu:#8b95a5;--ac:#107c10;--ac2:#3fd13f;--warn:#e0a526}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{padding:16px 20px;border-bottom:1px solid var(--bd);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:20px;margin:0}
+#status{font-size:13px;color:var(--mu)}
+#status b{color:var(--ac2)} #status.off b{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;padding:14px 20px;border-bottom:1px solid var(--bd);align-items:end}
+.bar label{display:flex;flex-direction:column;font-size:12px;color:var(--mu);gap:3px}
+input,select,button{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:7px 9px;font:inherit}
+input[type=range]{padding:0;width:140px}
+button{cursor:pointer} button:hover{border-color:var(--ac2)}
+button.p{background:var(--ac);border-color:var(--ac)}
+.chk{flex-direction:row!important;align-items:center;gap:6px!important;color:var(--tx)!important}
+main{padding:16px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;position:relative}
+.rk{position:absolute;top:10px;right:12px;color:var(--mu);font-size:12px}
+.c h2{font-size:16px;margin:0 40px 0 0}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.t{font-size:11px;padding:2px 7px;border-radius:99px;background:#222a35;color:var(--mu)}
+.t.g{background:#0f3a0f;color:var(--ac2)} .t.w{background:#40310b;color:var(--warn)}
+.pr{display:flex;align-items:baseline;gap:8px}
+.now{font-size:22px;font-weight:700} .old{color:var(--mu);text-decoration:line-through;font-size:13px}
+.off{background:var(--ac);border-radius:4px;padding:1px 6px;font-size:13px;font-weight:700}
+.sc{height:8px;background:#222a35;border-radius:4px;overflow:hidden}
+.sc i{display:block;height:100%;background:linear-gradient(90deg,var(--ac),var(--ac2))}
+.m{display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;font-size:13px;color:var(--mu)}
+.m b{color:var(--tx);font-weight:600}
+.empty{grid-column:1/-1;color:var(--mu);text-align:center;padding:40px}
+details{padding:10px 20px;color:var(--mu);font-size:13px;border-top:1px solid var(--bd)}
+details p{margin:6px 0;max-width:900px} code{background:#222a35;padding:1px 5px;border-radius:4px}
+a{color:var(--ac2)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎮 Ofertas Xbox · ranking de custo-benefício</h1>
+  <div>
+    <span id="status"></span>
+    <button class="p" id="sync">Sincronizar</button>
+    <button id="exp">Exportar JSON</button>
+    <button id="imp">Importar JSON</button>
+    <input type="file" id="file" accept=".json" hidden>
+  </div>
+</header>
+
+<div class="bar">
+  <label>Buscar<input id="q" placeholder="título…"></label>
+  <label>Ordenar por
+    <select id="sort">
+      <option value="score">Custo-benefício (score)</option>
+      <option value="perHour">Menor preço por hora</option>
+      <option value="disc">Maior desconto</option>
+      <option value="price">Menor preço</option>
+      <option value="rating">Melhor nota</option>
+      <option value="title">Título (A-Z)</option>
+    </select></label>
+  <label>Gênero<select id="genre"><option value="">Todos</option></select></label>
+  <label>Preço máx: <span id="pv"></span><input type="range" id="pmax" min="0" max="500" step="5" value="500"></label>
+  <label>Desconto mín: <span id="dv">0%</span><input type="range" id="dmin" min="0" max="90" step="5" value="0"></label>
+  <label>Nota mín: <span id="rv">0</span><input type="range" id="rmin" min="0" max="5" step="0.5" value="0"></label>
+  <label class="chk"><input type="checkbox" id="nogp"> Ocultar Game Pass</label>
+  <label class="chk"><input type="checkbox" id="lowonly"> Só mínimo histórico</label>
+</div>
+
+<main id="list"></main>
+
+<details>
+  <summary>Como o score é calculado e de onde vêm os dados</summary>
+  <p><b>Score (0–100)</b> = valor bruto normalizado, onde valor = <code>qualidade² × horas ÷ preço</code>.
+  <i>Qualidade</i> é a nota (0–5) suavizada por média bayesiana (<code>(nota×n + 3,5×50)/(n+50)</code>), então 5★ com 3 avaliações não vence 4,6★ com 20 mil.
+  <i>Horas</i> é a duração da campanha principal; quando não se sabe, usa-se 10 h e o card mostra "~".
+  Jogos que já estão no Game Pass recebem fator 0,5 (você pode jogar sem comprar). Preço grátis conta como R$ 1 para evitar divisão por zero.</p>
+  <p><b>Desconto real</b> é medido contra o preço cheio (MSRP). Se há preço mínimo histórico conhecido, o card marca "mínimo histórico" quando o preço atual não passa dele. Desconto grande sobre preço inflado não melhora o score, só preço, nota e horas contam.</p>
+  <p><b>Dados:</b> o arquivo traz uma lista embutida de <u>exemplo</u> (preços e horas aproximados, não são ofertas atuais). Ao abrir com internet, ele tenta buscar as ofertas do mercado BR na loja da Microsoft e guarda em <code>localStorage</code> para uso offline. Se o navegador bloquear (CORS/rede), continua com o cache ou com o exemplo. Você também pode importar um JSON <code>[{"id","title","price","msrp","low","rating","ratings","hours","genre","gamepass"}]</code>.</p>
+</details>
+
+<script>
+"use strict";
+const CFG = {market:"BR", lang:"pt-BR", currency:"BRL", cacheKey:"xbox-deals-v1", timeout:12000, maxItems:200};
+const PRIOR_MEAN = 3.5, PRIOR_N = 50, DEFAULT_HOURS = 10, GP_FACTOR = 0.5;
+
+/* Dados de EXEMPLO embutidos (aproximados; servem de fallback offline) */
+const SEED = [
+ {title:"Hades",price:49.9,msrp:73.99,low:36.9,rating:4.8,ratings:30000,hours:22,genre:"Roguelike"},
+ {title:"Stardew Valley",price:15.9,msrp:24.99,low:12.5,rating:4.8,ratings:60000,hours:53,genre:"Simulação"},
+ {title:"Hollow Knight",price:23.9,msrp:47.99,low:11.9,rating:4.8,ratings:25000,hours:27,genre:"Metroidvania"},
+ {title:"Red Dead Redemption 2",price:149.9,msrp:299,low:99.9,rating:4.6,ratings:70000,hours:50,genre:"Ação"},
+ {title:"Cyberpunk 2077",price:99.9,msrp:249.9,low:74.9,rating:4.1,ratings:50000,hours:26,genre:"RPG"},
+ {title:"The Witcher 3: Wild Hunt GOTY",price:49.9,msrp:166.9,low:33.4,rating:4.8,ratings:45000,hours:52,genre:"RPG"},
+ {title:"Forza Horizon 5",price:129.9,msrp:249.9,low:99.9,rating:4.7,ratings:40000,hours:25,genre:"Corrida",gamepass:true},
+ {title:"Elden Ring",price:179.9,msrp:299,low:149.9,rating:4.5,ratings:35000,hours:60,genre:"RPG"},
+ {title:"Celeste",price:12.9,msrp:36.99,low:9.9,rating:4.7,ratings:9000,hours:8,genre:"Plataforma"},
+ {title:"Vampire Survivors",price:8.9,msrp:14.99,low:8.9,rating:4.7,ratings:6000,hours:15,genre:"Roguelike"},
+ {title:"Outer Wilds",price:39.9,msrp:79.99,low:29.9,rating:4.7,ratings:8000,hours:17,genre:"Aventura"},
+ {title:"Disco Elysium: The Final Cut",price:44.9,msrp:149.9,low:37.4,rating:4.6,ratings:5000,hours:30,genre:"RPG"},
+ {title:"Ghost of a Tale",price:19.9,msrp:79.9,low:19.9,rating:3.6,ratings:60,hours:10,genre:"Aventura"},
+ {title:"Call of Duty: Modern Warfare III",price:149.9,msrp:349,low:119.9,rating:3.2,ratings:20000,hours:6,genre:"Tiro"},
+ {title:"Minecraft",price:79.9,msrp:99.99,low:59.9,rating:4.7,ratings:200000,hours:40,genre:"Sandbox",gamepass:true},
+ {title:"Dead Cells",price:21.9,msrp:54.99,low:16.4,rating:4.7,ratings:15000,hours:18,genre:"Roguelike"},
+ {title:"A Plague Tale: Requiem",price:99.9,msrp:249.9,low:74.9,rating:4.5,ratings:6000,hours:17,genre:"Aventura"},
+ {title:"Jogo Premium Superfaturado",price:199.9,msrp:399.9,low:199.9,rating:3.8,ratings:300,hours:5,genre:"Ação"}
+].map((g,i)=>({id:"seed"+i,...g}));
+
+/* ---------- utilidades ---------- */
+const $ = id => document.getElementById(id);
+const fmt = v => new Intl.NumberFormat("pt-BR",{style:"currency",currency:CFG.currency}).format(v);
+const norm = s => (s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let STATE = {items:SEED, source:"exemplo embutido", at:null};
+
+/* ---------- score ---------- */
+function enrich(g){
+  const price = Number(g.price), msrp = Number(g.msrp)||price;
+  const n = Number(g.ratings)||0, r = Number(g.rating)||0;
+  const bayes = r>0 ? (r*n + PRIOR_MEAN*PRIOR_N)/(n+PRIOR_N) : PRIOR_MEAN;
+  const q = bayes/5;
+  const hoursKnown = Number(g.hours)>0;
+  const hours = hoursKnown ? Number(g.hours) : DEFAULT_HOURS;
+  const raw = (q*q*hours/Math.max(price,1)) * (g.gamepass?GP_FACTOR:1);
+  return {...g, price, msrp, bayes, hours, hoursKnown,
+    disc: msrp>0 ? Math.max(0,Math.round((1-price/msrp)*100)) : 0,
+    perHour: price/hours,
+    atLow: g.low>0 && price<=g.low+0.005,
+    raw};
+}
+function scoreAll(list){
+  const e = list.map(enrich);
+  const sorted = e.map(x=>x.raw).sort((a,b)=>a-b);
+  const ref = sorted[Math.floor(sorted.length*0.95)] || sorted[sorted.length-1] || 1; // p95 evita outlier achatar a escala
+  e.forEach(x=>x.score = Math.min(100, Math.round(100*x.raw/ref)));
+  return e;
+}
+
+/* ---------- cache / persistência ---------- */
+function save(){ try{localStorage.setItem(CFG.cacheKey,JSON.stringify(STATE))}catch(e){} }
+function load(){
+  try{
+    const s = JSON.parse(localStorage.getItem(CFG.cacheKey)||"null");
+    if(s && Array.isArray(s.items) && s.items.length) STATE = s;
+  }catch(e){}
+}
+
+/* ---------- sincronização ao vivo (melhor esforço) ---------- */
+async function getJSON(url){
+  const ctl = new AbortController(), t = setTimeout(()=>ctl.abort(), CFG.timeout);
+  try{
+    const r = await fetch(url,{signal:ctl.signal});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+function parseProduct(p){
+  try{
+    const lp = (p.LocalizedProperties||[])[0]||{};
+    const av = ((p.DisplaySkuAvailabilities||[])[0]||{}).Availabilities||[];
+    const price = (av[0]||{}).OrderManagementData?.Price;
+    if(!lp.ProductTitle || !price || !(price.ListPrice>=0)) return null;
+    const ud = ((p.MarketProperties||[])[0]||{}).UsageData||[];
+    const all = ud.find(u=>u.AggregateTimeSpan==="AllTime")||ud[0]||{};
+    const attrs = (p.Properties||{});
+    return {
+      id:p.ProductId, title:lp.ProductTitle,
+      price:price.ListPrice, msrp:price.MSRP||price.ListPrice,
+      rating:all.AverageRating||0, ratings:all.RatingCount||0,
+      genre:attrs.Category||"Outros",
+      gamepass:/game pass/i.test(JSON.stringify(av.map(a=>a.Properties?.MerchandisingTags||[])))
+    };
+  }catch(e){ return null; }
+}
+async function syncLive(manual){
+  setStatus("sincronizando…");
+  try{
+    const reco = await getJSON(`https://reco-public.rec.mp.microsoft.com/channels/Reco/v8.0/lists/collection/Deals?market=${CFG.market}&language=${CFG.lang}&itemTypes=Game&deviceFamily=Windows.Xbox&count=${CFG.maxItems}`);
+    const ids = (reco.Items||[]).map(i=>i.Id).filter(Boolean);
+    if(!ids.length) throw new Error("lista de ofertas vazia");
+    const prods = [];
+    for(let i=0;i<ids.length;i+=20){
+      const d = await getJSON(`https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=${ids.slice(i,i+20).join(",")}&market=${CFG.market}&languages=${CFG.lang}&MS-CV=DGU1mcuYo0WMMp+F.1`);
+      (d.Products||[]).forEach(p=>{const x=parseProduct(p); if(x) prods.push(x);});
+    }
+    if(!prods.length) throw new Error("formato de resposta não reconhecido");
+    // completa horas / mínimo histórico com a base local por título
+    const base = new Map([...SEED, ...STATE.items.filter(i=>i.hours)].map(g=>[norm(g.title),g]));
+    prods.forEach(p=>{const b=base.get(norm(p.title)); if(b){p.hours=b.hours; p.low=b.low; if(!p.genre||p.genre==="Outros")p.genre=b.genre;}});
+    STATE = {items:prods, source:"loja Microsoft ("+CFG.market+")", at:new Date().toISOString()};
+    save(); build(); render();
+  }catch(e){
+    setStatus(null, "falha ao sincronizar ("+(e.name==="AbortError"?"tempo esgotado":e.message)+")");
+    if(manual) alert("Não foi possível sincronizar agora. Usando dados "+STATE.source+".\n\nMotivo: "+e.message+"\n\nSe o navegador bloqueia (CORS), use Importar JSON.");
+  }
+}
+function setStatus(busy, err){
+  const el = $("status");
+  const when = STATE.at ? new Date(STATE.at).toLocaleString("pt-BR") : "sem data";
+  el.className = (STATE.at && !err) ? "" : "off";
+  el.innerHTML = busy ? busy :
+    `Fonte: <b>${esc(STATE.source)}</b> · ${esc(when)} · ${STATE.items.length} itens`
+    + (STATE.at ? "" : " · <b>preços de exemplo, não são ofertas reais</b>")
+    + (err ? " · "+esc(err) : "")
+    + (navigator.onLine ? "" : " · offline");
+}
+
+/* ---------- UI ---------- */
+let ALL = [];
+function build(){
+  ALL = scoreAll(STATE.items);
+  const genres = [...new Set(ALL.map(g=>g.genre).filter(Boolean))].sort();
+  const cur = $("genre").value;
+  $("genre").innerHTML = '<option value="">Todos</option>'+genres.map(g=>`<option>${esc(g)}</option>`).join("");
+  $("genre").value = genres.includes(cur)?cur:"";
+  const mx = Math.max(50, Math.ceil(Math.max(...ALL.map(g=>g.price))/5)*5);
+  const pm = $("pmax"); const wasMax = +pm.value>=+pm.max;
+  pm.max = mx; if(wasMax) pm.value = mx;
+}
+const SORTS = {
+  score:(a,b)=>b.score-a.score||b.raw-a.raw,
+  perHour:(a,b)=>a.perHour-b.perHour,
+  disc:(a,b)=>b.disc-a.disc,
+  price:(a,b)=>a.price-b.price,
+  rating:(a,b)=>b.bayes-a.bayes,
+  title:(a,b)=>a.title.localeCompare(b.title,"pt-BR")
+};
+function render(){
+  setStatus();
+  const q = norm($("q").value), genre=$("genre").value, pmax=+$("pmax").value,
+        dmin=+$("dmin").value, rmin=+$("rmin").value, nogp=$("nogp").checked, low=$("lowonly").checked;
+  $("pv").textContent = fmt(pmax); $("dv").textContent = dmin+"%"; $("rv").textContent = rmin;
+  const rank = new Map([...ALL].sort(SORTS.score).map((g,i)=>[g.id,i+1]));
+  const list = ALL.filter(g =>
+    (!q||norm(g.title).includes(q)) && (!genre||g.genre===genre) && g.price<=pmax &&
+    g.disc>=dmin && g.bayes>=rmin && !(nogp&&g.gamepass) && !(low&&!g.atLow)
+  ).sort(SORTS[$("sort").value]);
+  $("list").innerHTML = list.length ? list.map(g=>`
+    <article class="c">
+      <span class="rk">#${rank.get(g.id)} geral</span>
+      <h2>${esc(g.title)}</h2>
+      <div class="tags">
+        <span class="t">${esc(g.genre||"—")}</span>
+        ${g.gamepass?'<span class="t w">Game Pass</span>':""}
+        ${g.atLow?'<span class="t g">mínimo histórico</span>':""}
+      </div>
+      <div class="pr"><span class="now">${g.price===0?"Grátis":fmt(g.price)}</span>
+        ${g.disc?`<span class="old">${fmt(g.msrp)}</span><span class="off">-${g.disc}%</span>`:""}</div>
+      <div class="sc" title="Score ${g.score}/100"><i style="width:${g.score}%"></i></div>
+      <div class="m">
+        <span>Score: <b>${g.score}</b>/100</span>
+        <span>Nota: <b>${g.bayes.toFixed(2)}★</b> (${(g.ratings||0).toLocaleString("pt-BR")})</span>
+        <span>Duração: <b>${g.hoursKnown?"":"~"}${g.hours} h</b></span>
+        <span>Por hora: <b>${fmt(g.perHour)}</b></span>
+      </div>
+    </article>`).join("") : '<div class="empty">Nenhum jogo com esses filtros.</div>';
+}
+
+/* ---------- eventos ---------- */
+["q","sort","genre","pmax","dmin","rmin","nogp","lowonly"].forEach(id=>$(id).addEventListener("input",render));
+$("sync").onclick = ()=>syncLive(true);
+$("exp").onclick = ()=>{
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(STATE.items,null,1)],{type:"application/json"}));
+  a.download = "xbox-ofertas.json"; a.click(); URL.revokeObjectURL(a.href);
+};
+$("imp").onclick = ()=>$("file").click();
+$("file").onchange = async e=>{
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    const arr = JSON.parse(await f.text());
+    if(!Array.isArray(arr)) throw new Error("esperado um array");
+    const ok = arr.filter(g=>g&&g.title&&Number.isFinite(+g.price)).map((g,i)=>({id:g.id||"imp"+i,genre:"Outros",...g}));
+    if(!ok.length) throw new Error("nenhum item válido (precisa de title e price)");
+    STATE = {items:ok, source:"arquivo importado", at:new Date().toISOString()};
+    save(); build(); render();
+  }catch(err){ alert("JSON inválido: "+err.message); }
+  e.target.value = "";
+};
+window.addEventListener("online",()=>syncLive(false));
+window.addEventListener("offline",setStatus);
+
+/* ---------- início ---------- */
+load(); build(); render();
+if(navigator.onLine) syncLive(false);
+</script>
+</body>
+</html>
