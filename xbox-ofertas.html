@@ -79,7 +79,7 @@ a{color:var(--ac2)}
   <i>Horas</i> é a duração da campanha principal; quando não se sabe, usa-se 10 h e o card mostra "~".
   Jogos que já estão no Game Pass recebem fator 0,5 (você pode jogar sem comprar). Preço grátis conta como R$ 1 para evitar divisão por zero.</p>
   <p><b>Desconto real</b> é medido contra o preço cheio (MSRP). Se há preço mínimo histórico conhecido, o card marca "mínimo histórico" quando o preço atual não passa dele. Desconto grande sobre preço inflado não melhora o score, só preço, nota e horas contam.</p>
-  <p><b>Dados:</b> o arquivo traz uma lista embutida de <u>exemplo</u> (preços e horas aproximados, não são ofertas atuais). Ao abrir com internet, ele tenta buscar as ofertas do mercado BR na loja da Microsoft e guarda em <code>localStorage</code> para uso offline. Se o navegador bloquear (CORS/rede), continua com o cache ou com o exemplo. Você também pode importar um JSON <code>[{"id","title","price","msrp","low","rating","ratings","hours","genre","gamepass"}]</code>.</p>
+  <p><b>Dados:</b> a lista de ofertas (mercado BR) vem do arquivo <code>deals.json</code>, atualizado automaticamente a cada 6 horas por um job do GitHub a partir da loja do Xbox. Ao abrir com internet, a página baixa esse arquivo e guarda uma cópia no <code>localStorage</code> para uso offline. Sem internet e sem cópia, aparece uma lista de <u>exemplo</u> (preços aproximados, não são ofertas atuais). A loja não informa a duração dos jogos: só os títulos da base embutida têm horas reais, os demais usam 10 h ("~"). Você também pode importar um JSON <code>[{"id","title","price","msrp","low","rating","ratings","hours","genre","gamepass"}]</code>.</p>
 </details>
 
 <script>
@@ -158,44 +158,25 @@ async function getJSON(url){
     return await r.json();
   } finally { clearTimeout(t); }
 }
-function parseProduct(p){
-  try{
-    const lp = (p.LocalizedProperties||[])[0]||{};
-    const av = ((p.DisplaySkuAvailabilities||[])[0]||{}).Availabilities||[];
-    const price = (av[0]||{}).OrderManagementData?.Price;
-    if(!lp.ProductTitle || !price || !(price.ListPrice>=0)) return null;
-    const ud = ((p.MarketProperties||[])[0]||{}).UsageData||[];
-    const all = ud.find(u=>u.AggregateTimeSpan==="AllTime")||ud[0]||{};
-    const attrs = (p.Properties||{});
-    return {
-      id:p.ProductId, title:lp.ProductTitle,
-      price:price.ListPrice, msrp:price.MSRP||price.ListPrice,
-      rating:all.AverageRating||0, ratings:all.RatingCount||0,
-      genre:attrs.Category||"Outros",
-      gamepass:/game pass/i.test(JSON.stringify(av.map(a=>a.Properties?.MerchandisingTags||[])))
-    };
-  }catch(e){ return null; }
-}
+const DEALS_URLS = ["./deals.json", "https://costawfmdev-ops.github.io/kiro-install-gui/deals.json"];
 async function syncLive(manual){
   setStatus("sincronizando…");
   try{
-    const reco = await getJSON(`https://reco-public.rec.mp.microsoft.com/channels/Reco/v8.0/lists/collection/Deals?market=${CFG.market}&language=${CFG.lang}&itemTypes=Game&deviceFamily=Windows.Xbox&count=${CFG.maxItems}`);
-    const ids = (reco.Items||[]).map(i=>i.Id).filter(Boolean);
-    if(!ids.length) throw new Error("lista de ofertas vazia");
-    const prods = [];
-    for(let i=0;i<ids.length;i+=20){
-      const d = await getJSON(`https://displaycatalog.mp.microsoft.com/v7.0/products?bigIds=${ids.slice(i,i+20).join(",")}&market=${CFG.market}&languages=${CFG.lang}&MS-CV=DGU1mcuYo0WMMp+F.1`);
-      (d.Products||[]).forEach(p=>{const x=parseProduct(p); if(x) prods.push(x);});
+    let data, lastErr;
+    for(const u of DEALS_URLS){
+      try{ data = await getJSON(u+"?t="+Date.now()); break; }catch(e){ lastErr = e; }
     }
-    if(!prods.length) throw new Error("formato de resposta não reconhecido");
+    if(!data) throw lastErr;
+    const items = (Array.isArray(data.items)?data.items:[]).filter(g=>g&&g.title&&Number.isFinite(+g.price)&&+g.price>0);
+    if(!items.length) throw new Error("arquivo de ofertas vazio ou em formato desconhecido");
     // completa horas / mínimo histórico com a base local por título
     const base = new Map([...SEED, ...STATE.items.filter(i=>i.hours)].map(g=>[norm(g.title),g]));
-    prods.forEach(p=>{const b=base.get(norm(p.title)); if(b){p.hours=b.hours; p.low=b.low; if(!p.genre||p.genre==="Outros")p.genre=b.genre;}});
-    STATE = {items:prods, source:"loja Microsoft ("+CFG.market+")", at:new Date().toISOString()};
+    items.forEach(p=>{const b=base.get(norm(p.title)); if(b){p.hours=b.hours; p.low=b.low;}});
+    STATE = {items, source:"Xbox Store ("+(data.market||CFG.market)+")", at:data.generatedAt||new Date().toISOString()};
     save(); build(); render();
   }catch(e){
     setStatus(null, "falha ao sincronizar ("+(e.name==="AbortError"?"tempo esgotado":e.message)+")");
-    if(manual) alert("Não foi possível sincronizar agora. Usando dados "+STATE.source+".\n\nMotivo: "+e.message+"\n\nSe o navegador bloqueia (CORS), use Importar JSON.");
+    if(manual) alert("Não foi possível sincronizar agora. Usando dados "+STATE.source+".\n\nMotivo: "+e.message+"\n\nVocê ainda pode usar Importar JSON.");
   }
 }
 function setStatus(busy, err){
@@ -211,6 +192,7 @@ function setStatus(busy, err){
 
 /* ---------- UI ---------- */
 let ALL = [];
+let LIMIT = 120;
 function build(){
   ALL = scoreAll(STATE.items);
   const genres = [...new Set(ALL.map(g=>g.genre).filter(Boolean))].sort();
@@ -239,10 +221,11 @@ function render(){
     (!q||norm(g.title).includes(q)) && (!genre||g.genre===genre) && g.price<=pmax &&
     g.disc>=dmin && g.bayes>=rmin && !(nogp&&g.gamepass) && !(low&&!g.atLow)
   ).sort(SORTS[$("sort").value]);
-  $("list").innerHTML = list.length ? list.map(g=>`
+  const shown = list.slice(0,LIMIT);
+  $("list").innerHTML = list.length ? shown.map(g=>`
     <article class="c">
       <span class="rk">#${rank.get(g.id)} geral</span>
-      <h2>${esc(g.title)}</h2>
+      <h2>${g.id&&!/^(seed|imp)/.test(g.id)?`<a href="https://www.xbox.com/pt-BR/games/store/-/${encodeURIComponent(g.id)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">${esc(g.title)}</a>`:esc(g.title)}</h2>
       <div class="tags">
         <span class="t">${esc(g.genre||"—")}</span>
         ${g.gamepass?'<span class="t w">Game Pass</span>':""}
@@ -256,12 +239,22 @@ function render(){
         <span>Nota: <b>${g.bayes.toFixed(2)}★</b> (${(g.ratings||0).toLocaleString("pt-BR")})</span>
         <span>Duração: <b>${g.hoursKnown?"":"~"}${g.hours} h</b></span>
         <span>Por hora: <b>${fmt(g.perHour)}</b></span>
+        ${g.ends?`<span style="grid-column:1/-1">Termina: <b>${esc(fmtEnd(g.ends))}</b></span>`:""}
       </div>
-    </article>`).join("") : '<div class="empty">Nenhum jogo com esses filtros.</div>';
+    </article>`).join("")
+    + (list.length>shown.length ? `<div class="empty"><button id="more">Mostrar mais (${shown.length} de ${list.length})</button></div>` : "")
+    : '<div class="empty">Nenhum jogo com esses filtros.</div>';
+  const more = $("more"); if(more) more.onclick = ()=>{ LIMIT += 200; render(); };
+}
+
+function fmtEnd(v){ // "MM/DD/YYYY HH:MM:SS" (UTC) -> data local
+  const m = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})$/.exec(v);
+  const d = m ? new Date(Date.UTC(+m[3],+m[1]-1,+m[2],+m[4],+m[5],+m[6])) : new Date(v);
+  return isNaN(d) ? String(v) : d.toLocaleDateString("pt-BR");
 }
 
 /* ---------- eventos ---------- */
-["q","sort","genre","pmax","dmin","rmin","nogp","lowonly"].forEach(id=>$(id).addEventListener("input",render));
+["q","sort","genre","pmax","dmin","rmin","nogp","lowonly"].forEach(id=>$(id).addEventListener("input",()=>{LIMIT=120;render();}));
 $("sync").onclick = ()=>syncLive(true);
 $("exp").onclick = ()=>{
   const a = document.createElement("a");
