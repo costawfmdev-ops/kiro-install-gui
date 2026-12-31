@@ -74,18 +74,20 @@ a{color:var(--ac2)}
 
 <details>
   <summary>Como o score é calculado e de onde vêm os dados</summary>
-  <p><b>Score (0–100)</b> = valor bruto normalizado, onde valor = <code>qualidade² × horas ÷ preço</code>.
-  <i>Qualidade</i> é a nota (0–5) suavizada por média bayesiana (<code>(nota×n + 3,5×50)/(n+50)</code>), então 5★ com 3 avaliações não vence 4,6★ com 20 mil.
-  <i>Horas</i> é a duração da campanha principal; quando não se sabe, usa-se 10 h e o card mostra "~".
-  Jogos que já estão no Game Pass recebem fator 0,5 (você pode jogar sem comprar). Preço grátis conta como R$ 1 para evitar divisão por zero.</p>
-  <p><b>Desconto real</b> é medido contra o preço cheio (MSRP). Se há preço mínimo histórico conhecido, o card marca "mínimo histórico" quando o preço atual não passa dele. Desconto grande sobre preço inflado não melhora o score, só preço, nota e horas contam.</p>
+  <p><b>Score (0–100)</b> = valor bruto normalizado, onde valor = <code>qualidade × confiança × horas ÷ preço</code>.
+  <i>Qualidade</i>: nota (0–5) suavizada por média bayesiana (<code>(nota×n + 3,5×50)/(n+50)</code>), convertida para 0–1 com 2,5★ = 0 e 5★ = 1, elevada ao quadrado (jogo mediano vale bem menos que um ótimo).
+  <i>Confiança</i>: cresce com o log do número de avaliações e chega a 1 com 1.000 ou mais; jogo com 30 avaliações vale cerca de metade.
+  <i>Horas</i>: duração real quando conhecida (base embutida); senão, estimada como preço cheio ÷ R$ 8, entre 2 h e 60 h, e marcada com "~".
+  <i>Preço</i>: usa no mínimo R$ 5, para que um jogo de R$ 1,99 não ganhe só por ser barato.
+  Jogos que já estão no Game Pass recebem fator 0,5.</p>
+  <p><b>Desconto real</b> é medido contra o preço cheio (MSRP). Se há preço mínimo histórico conhecido, o card marca "mínimo histórico" quando o preço atual não passa dele. O percentual de desconto não entra direto no score; ele só aparece indiretamente pela estimativa de horas.</p>
   <p><b>Dados:</b> a lista de ofertas (mercado BR) vem do arquivo <code>deals.json</code>, atualizado automaticamente a cada 6 horas por um job do GitHub a partir da loja do Xbox. Ao abrir com internet, a página baixa esse arquivo e guarda uma cópia no <code>localStorage</code> para uso offline. Sem internet e sem cópia, aparece uma lista de <u>exemplo</u> (preços aproximados, não são ofertas atuais). A loja não informa a duração dos jogos: só os títulos da base embutida têm horas reais, os demais usam 10 h ("~"). Você também pode importar um JSON <code>[{"id","title","price","msrp","low","rating","ratings","hours","genre","gamepass"}]</code>.</p>
 </details>
 
 <script>
 "use strict";
 const CFG = {market:"BR", lang:"pt-BR", currency:"BRL", cacheKey:"xbox-deals-v1", timeout:12000, maxItems:200};
-const PRIOR_MEAN = 3.5, PRIOR_N = 50, DEFAULT_HOURS = 10, GP_FACTOR = 0.5;
+const PRIOR_MEAN = 3.5, PRIOR_N = 50, MIN_PRICE = 5, GP_FACTOR = 0.5;
 
 /* Dados de EXEMPLO embutidos (aproximados; servem de fallback offline) */
 const SEED = [
@@ -122,11 +124,12 @@ function enrich(g){
   const price = Number(g.price), msrp = Number(g.msrp)||price;
   const n = Number(g.ratings)||0, r = Number(g.rating)||0;
   const bayes = r>0 ? (r*n + PRIOR_MEAN*PRIOR_N)/(n+PRIOR_N) : PRIOR_MEAN;
-  const q = bayes/5;
+  const quality = Math.pow(Math.min(1,Math.max(0,(bayes-2.5)/2.5)),2);       // 2,5★ = 0 · 5★ = 1 (quadrático)
+  const conf = Math.min(1, Math.log10(1+n)/Math.log10(1+1000));               // poucas avaliações pesam menos
   const hoursKnown = Number(g.hours)>0;
-  const hours = hoursKnown ? Number(g.hours) : DEFAULT_HOURS;
-  const raw = (q*q*hours/Math.max(price,1)) * (g.gamepass?GP_FACTOR:1);
-  return {...g, price, msrp, bayes, hours, hoursKnown,
+  const hours = hoursKnown ? Number(g.hours) : Math.min(60,Math.max(2,msrp/8)); // sem dado: estima pelo preço cheio
+  const raw = (quality*conf*hours/Math.max(price,MIN_PRICE)) * (g.gamepass?GP_FACTOR:1);
+  return {...g, price, msrp, bayes, hours:Math.round(hours*10)/10, hoursKnown,
     disc: msrp>0 ? Math.max(0,Math.round((1-price/msrp)*100)) : 0,
     perHour: price/hours,
     atLow: g.low>0 && price<=g.low+0.005,
