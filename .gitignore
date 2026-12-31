@@ -41,3 +41,11 @@ docs/fase*-capturas/
 *~
 .DS_Store
 Thumbs.db
+
+# Xbox ofertas: dados gerados pelo workflow vivem no branch "data", não neste branch
+/deals.json
+/history.json
+/data/steam.json
+/data/critics.json
+/data/notified.json
+node_modules/

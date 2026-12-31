@@ -2,11 +2,13 @@
 //  - store.steampowered.com/api/storesearch  -> appid do jogo e metascore
 //  - steamspy.com/api.php?request=appdetails -> avaliações positivas/negativas, tempo médio/mediano de jogo, donos
 //  - store.steampowered.com/api/appdetails   -> preço em R$ (em lote, atualizado a cada execução)
-// Variáveis: BUDGET (jogos novos por execução, padrão 250), MIN_RATINGS (padrão 200), SLEEP_MS (padrão 1100).
+//  - Wikidata (P1733, ID Steam; WD_ONLY=1 faz só esta etapa)              -> segunda tentativa para títulos que a busca da loja não achou
+// Variáveis: BUDGET (jogos novos por execução, padrão 250), TAGS_BUDGET (renovações por execução, padrão 150),
+// MIN_RATINGS (padrão 200), SLEEP_MS (padrão 1100), RETRY_MISSES=1 (refaz buscas que falharam).
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { core, sameGameBase } from "./lib.mjs";
 
-const BUDGET = +process.env.BUDGET || 250, MIN_RATINGS = +process.env.MIN_RATINGS || 200, SLEEP = +process.env.SLEEP_MS || 1100;
+const BUDGET = process.env.BUDGET != null ? +process.env.BUDGET : 250, TAGS_BUDGET = process.env.TAGS_BUDGET != null ? +process.env.TAGS_BUDGET : 150, MIN_RATINGS = +process.env.MIN_RATINGS || 200, SLEEP = +process.env.SLEEP_MS || 1100;
 const OUT = new URL("../data/steam.json", import.meta.url);
 const DAY = 864e5, today = new Date().toISOString().slice(0, 10);
 const UA = { "User-Agent": "xbox-ofertas/1.0 (https://github.com/costawfmdev-ops/kiro-install-gui)" };
@@ -22,6 +24,20 @@ const get = async (url, tries = 2) => {
   }
 };
 
+// Lê a resposta do SteamSpy para dentro da entrada: avaliações, tempo de jogo, donos e marcas de modo (online/co-op).
+function applySpy(e, sp) {
+  e.pos = sp.positive || 0; e.neg = sp.negative || 0;
+  e.avg = Math.round((sp.average_forever || 0) / 6) / 10;   // minutos -> horas (1 casa)
+  e.med = Math.round((sp.median_forever || 0) / 6) / 10;
+  e.own = parseInt(String(sp.owners || "0").replace(/,/g, ""), 10) || 0; // limite inferior da faixa de donos
+  const t = Array.isArray(sp.tags) ? {} : (sp.tags || {});
+  // votos brutos de tags; a regra "jogo online" fica em fetch_deals.mjs, para poder ser ajustada sem recoletar
+  e.ts = t["Singleplayer"] || 0;
+  e.tm = Math.max(t["Multiplayer"] || 0, t["PvP"] || 0, t["Online Co-Op"] || 0, t["Massively Multiplayer"] || 0);
+  e.tc = (t["Co-op"] || 0) + (t["Online Co-Op"] || 0);
+  delete e.mp; delete e.co;
+  e.tg = 1; e.upd = today;
+}
 let db = { version: 1, items: {} };
 try { db = JSON.parse(await readFile(OUT, "utf8")); } catch { /* primeira execução */ }
 const deals = JSON.parse(await readFile(new URL("../deals.json", import.meta.url), "utf8")).items;
@@ -52,11 +68,13 @@ const todo = [...groups.entries()]
 console.log(`${todo.length} jogos a consultar (já no cache: ${Object.keys(db.items).length})`);
 
 let found = 0, missed = 0, errors = 0;
+const missList = [];
 for (const g of todo) {
   try {
     const clean = g.title.replace(/[™®©]/g, "").replace(/\s+/g, " ").trim();
     const want = core(g.title);
     let hit;
+    if (process.env.WD_ONLY) { missList.push({ g, want, clean }); continue; }   // só a 2ª tentativa (Wikidata), sem repetir a busca da loja
     const base = want.replace(/ (premium|gold|ouro|elite|suprema|de luxo|ed lancamento|versao|jogo do ano)$/, "");
     for (const term of new Set([clean, want, base])) {          // 1º título completo, 2º título-base (sem palavras de edição)
       let s = await get(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(term)}&cc=br&l=portuguese`);
@@ -65,20 +83,51 @@ for (const g of todo) {
       hit = (s.items || []).find(i => i.type === "app" && sameGameBase(want, i.name));
       if (hit) break;
     }
-    if (!hit) { db.items[g.id] = { upd: today, k: want }; missed++; continue; }
+    if (!hit) { db.items[g.id] = { upd: today, k: want }; missed++; missList.push({ g, want, clean }); continue; }
     const e = { app: hit.id, name: hit.name, upd: today, k: want };
     if (hit.metascore) e.meta = +hit.metascore;
     const sp = await get(`https://steamspy.com/api.php?request=appdetails&appid=${hit.id}`);
     await sleep(SLEEP);
-    if (sp && sp.name) {
-      e.pos = sp.positive || 0; e.neg = sp.negative || 0;
-      e.avg = Math.round((sp.average_forever || 0) / 6) / 10;   // minutos -> horas (1 casa)
-      e.med = Math.round((sp.median_forever || 0) / 6) / 10;
-      e.own = parseInt(String(sp.owners || "0").replace(/,/g, ""), 10) || 0; // limite inferior da faixa de donos
-    }
+    if (sp && sp.name) applySpy(e, sp);
     db.items[g.id] = e; found++;
     if ((found + missed) % 25 === 0) { await mkdir(new URL("../data/", import.meta.url), { recursive: true }); await writeFile(OUT, JSON.stringify(db)); console.log(`… ${found + missed}/${todo.length} (casados ${found})`); }
   } catch (err) { errors++; console.log("erro:", g.title, "-", err.message); if (errors >= 8) { console.log("muitos erros; encerrando esta execução"); break; } }
+}
+
+// ---- 2ª tentativa: ID da Steam pelo Wikidata (P1733) para o que a busca da loja não achou ----
+let viaWikidata = 0;
+if (missList.length) {
+  const q = s => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"@en';
+  for (let i = 0; i < missList.length; i += 40) {
+    const batch = missList.slice(i, i + 40);
+    try {
+      const query = `SELECT ?label ?sid WHERE { VALUES ?label { ${batch.map(m => q(m.clean)).join(" ")} } ?i rdfs:label ?label ; wdt:P1733 ?sid }`;
+      const r = await fetch("https://query.wikidata.org/sparql?" + new URLSearchParams({ query }), { headers: { ...UA, Accept: "application/sparql-results+json" }, signal: AbortSignal.timeout(60000) });
+      if (!r.ok) throw new Error("Wikidata HTTP " + r.status);
+      const rows = (await r.json()).results.bindings;
+      for (const b of rows) {
+        const m = batch.find(x => x.clean === b.label.value); if (!m || db.items[m.g.id]?.app) continue;
+        const sp = await get(`https://steamspy.com/api.php?request=appdetails&appid=${b.sid.value}`); await sleep(SLEEP);
+        if (!sp?.name || !sameGameBase(m.want, sp.name)) continue;      // confere o nome antes de aceitar
+        const e = { app: +b.sid.value, name: sp.name, k: m.want, via: "wd" }; applySpy(e, sp);
+        db.items[m.g.id] = e; viaWikidata++; if (missed > 0) missed--; found++;
+      }
+    } catch (err) { console.log("Wikidata (Steam ID) falhou:", err.message); }
+    await sleep(1500);
+  }
+  console.log(`Wikidata resolveu ${viaWikidata} títulos que a busca da loja não achou`);
+}
+
+// ---- renovação: entradas sem marcas de modo (tags) ou antigas ----
+let refreshed = 0;
+const stale2 = Object.entries(db.items).filter(([, e]) => e.app && (!e.tg || Date.parse(e.upd) < Date.now() - 45 * DAY))
+  .sort((a, b) => (b[1].pos + b[1].neg || 0) - (a[1].pos + a[1].neg || 0)).slice(0, TAGS_BUDGET);
+for (const [id, e] of stale2) {
+  try {
+    const sp = await get(`https://steamspy.com/api.php?request=appdetails&appid=${e.app}`); await sleep(SLEEP);
+    if (sp?.name) { applySpy(e, sp); refreshed++; }
+    if (refreshed % 25 === 0) { await mkdir(new URL("../data/", import.meta.url), { recursive: true }); await writeFile(OUT, JSON.stringify(db)); console.log(`… renovados ${refreshed}/${stale2.length}`); }
+  } catch (err) { errors++; console.log("erro (renovação):", e.name, "-", err.message); if (errors >= 8) break; }
 }
 
 // Preços atuais na Steam (BRL), em lotes — só dos jogos casados.
@@ -94,4 +143,4 @@ for (let i = 0; i < apps.length; i += 50) {
 db.updated = new Date().toISOString();
 await mkdir(new URL("../data/", import.meta.url), { recursive: true });
 await writeFile(OUT, JSON.stringify(db));
-console.log(`casados ${found}, sem correspondência ${missed}, erros ${errors}; ${apps.length} apps; ${Object.keys(db.prices).length} com preço`);
+console.log(`casados ${found}, sem correspondência ${missed}, renovados ${refreshed}, erros ${errors}; ${apps.length} apps; ${Object.keys(db.prices).length} com preço`);
