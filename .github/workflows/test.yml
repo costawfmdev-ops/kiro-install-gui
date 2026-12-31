@@ -1,0 +1,32 @@
+name: Testes (Ofertas Xbox)
+
+on:
+  pull_request:
+    paths: ["xbox-ofertas.html", "scripts/**", "tests/**", "data/hours.json", "package*.json", ".github/workflows/test.yml"]
+  push:
+    branches: [main]
+    paths: ["xbox-ofertas.html", "scripts/**", "tests/**", "data/hours.json", "package*.json"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Validar data/hours.json e data/watchlist.json
+        run: |
+          node -e '
+            const h = JSON.parse(require("fs").readFileSync("data/hours.json","utf8"));
+            const bad = Object.entries(h).filter(([k,v]) => !(Array.isArray(v) && v[0] > 0 && v[0] <= 500 && ["a","m","b"].includes(v[1])));
+            if (bad.length) { console.error("entradas inválidas em hours.json:", bad.slice(0,5)); process.exit(1); }
+            const w = JSON.parse(require("fs").readFileSync("data/watchlist.json","utf8"));
+            if (!Array.isArray(w) || w.some(x => !x.id || !(x.target > 0))) { console.error("watchlist.json inválido"); process.exit(1); }
+            console.log("hours.json:", Object.keys(h).length, "entradas OK; watchlist:", w.length);'

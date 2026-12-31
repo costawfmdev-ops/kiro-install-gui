@@ -1,0 +1,41 @@
+name: Corrigir dados de um jogo (Ofertas Xbox)
+description: Horas de duração, nota, link da Steam ou outro dado errado na página xbox-ofertas.html
+title: "Corrigir dados: "
+labels: ["dados"]
+body:
+  - type: input
+    id: jogo
+    attributes:
+      label: Jogo
+      description: Título como aparece na página.
+    validations:
+      required: true
+  - type: input
+    id: id_xbox
+    attributes:
+      label: ID da loja Xbox
+      description: Preenchido automaticamente pelo link "corrigir dados" do card.
+  - type: dropdown
+    id: campo
+    attributes:
+      label: O que está errado?
+      options:
+        - Horas de duração
+        - Nota da crítica (OpenCritic/Metacritic)
+        - Jogo da Steam associado errado
+        - Plano do Game Pass
+        - Outro
+    validations:
+      required: true
+  - type: input
+    id: valor
+    attributes:
+      label: Valor correto
+      description: Por exemplo "22 horas", "AppID 292030" ou o plano certo.
+    validations:
+      required: true
+  - type: textarea
+    id: fonte
+    attributes:
+      label: De onde vem essa informação?
+      description: Link ou explicação (HowLongToBeat, página do jogo, teste próprio). Isso ajuda a decidir se o valor entra em data/hours.json.

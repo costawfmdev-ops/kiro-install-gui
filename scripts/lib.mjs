@@ -16,12 +16,15 @@ export function sameGameBase(want, name) {
   return null;
 }
 
-/** Horas curadas (data/hours.json: { "titulo-base": horas }). */
+/** Horas curadas (data/hours.json: { "titulo-base": [horas, confiança] }, confiança: "a" alta, "m" média, "b" baixa).
+ *  Também aceita o formato antigo { "titulo-base": horas }. Retorna { h, c } ou null. */
 export function lookupHours(title, hours) {
+  const get = k => { const v = hours[k]; return v == null ? null : Array.isArray(v) ? { h: v[0], c: v[1] || "m" } : { h: v, c: "m" }; };
   const c = core(title);
-  if (hours[c] != null) return hours[c];
+  const exact = get(c);
+  if (exact) return exact;
   for (const k of Object.keys(hours)) {
-    if (c.startsWith(k + " ") && SAME_GAME_REST.has(c.slice(k.length + 1))) return hours[k];
+    if (c.startsWith(k + " ") && SAME_GAME_REST.has(c.slice(k.length + 1))) return get(k);
   }
   return null;
 }
@@ -43,4 +46,24 @@ export function lookupCritic(title, releasedYear, critics) {
   if (e.rec != null) out.rec = e.rec;
   if (e.id) out.ocid = +e.id;
   return out;
+}
+
+/** Acrescenta um ponto [dia, preço|null] à série se o preço mudou; mantém só os últimos `max` pontos. */
+export function pushSeries(s, day, price, max = 60) {
+  const last = s[s.length - 1];
+  if (!last || last[1] !== price) s.push([day, price]);
+  return s.length > max ? s.slice(-max) : s;
+}
+
+/** Percentil de preço: % dos dias observados em que o preço foi MAIS ALTO que `price`.
+ *  Série = [[dia, preço|null]], com null = fora de promoção (conta como `msrp`). Exige `minDays` dias de observação. */
+export function pricePercentile(s, day, price, msrp, minDays = 14) {
+  if (!s?.length || day - s[0][0] < minDays) return null;
+  let higher = 0, total = 0, idx = 0, cur = s[0][1];
+  for (let d = s[0][0]; d <= day; d++) {
+    while (idx + 1 < s.length && s[idx + 1][0] <= d) { idx++; cur = s[idx][1]; }
+    if ((cur == null ? msrp : cur) > price) higher++;
+    total++;
+  }
+  return Math.round(100 * higher / total);
 }
