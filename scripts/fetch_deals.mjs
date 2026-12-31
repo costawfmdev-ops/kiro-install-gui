@@ -1,6 +1,6 @@
-// Coleta as promoções do Xbox (mercado BR) e grava deals.json na raiz.
-// Roda no servidor (Node 18+), por isso não sofre bloqueio de CORS.
-import { writeFile } from "node:fs/promises";
+// Coleta as promoções do Xbox (mercado BR), mantém um histórico próprio de preços
+// e grava deals.json + history.json na raiz. Roda no servidor (Node 18+): sem CORS.
+import { readFile, writeFile } from "node:fs/promises";
 
 const MARKET = "BR", LOCALE = "pt-BR", MAX_PAGES = 600;
 const URL_ = `https://emerald.xboxservices.com/xboxcomfd/browse?locale=${LOCALE}`;
@@ -52,6 +52,8 @@ for (let page = 0; page < MAX_PAGES; page++) {
       genre: (s.categories || [])[0] || "Outros",
       publisher: s.publisherName || "",
       gamepass: (s.includedWithPassesProductIds || []).length > 0,
+      released: (s.releaseDate || "").slice(0, 10) || null,
+      platforms: (s.availableOn || []).filter(x => x !== "XCloud" && x !== "Handheld"),
       ends: /^\d{2}\/\d{2}\/9998/.test(p.endDateUtc || "") ? null : p.endDateUtc || null,
     });
   }
@@ -60,6 +62,24 @@ for (let page = 0; page < MAX_PAGES; page++) {
 }
 
 if (items.size < 10) throw new Error(`Só ${items.size} ofertas coletadas; abortando para não sobrescrever deals.json`);
-const out = { generatedAt: new Date().toISOString(), market: MARKET, currency: "BRL", items: [...items.values()] };
+
+// ---- histórico de preços (menor preço visto e primeiro preço cheio visto) ----
+const HIST = new URL("../history.json", import.meta.url);
+let hist = { since: new Date().toISOString().slice(0, 10), items: {} };
+try { hist = JSON.parse(await readFile(HIST, "utf8")); } catch { /* primeira execução */ }
+const today = new Date().toISOString().slice(0, 10);
+for (const g of items.values()) {
+  const h = hist.items[g.id] ||= { low: g.price, lowAt: today, msrp0: g.msrp };
+  if (g.price < h.low) { h.low = g.price; h.lowAt = today; }
+  // deals.json só leva o que muda a interpretação: low (se menor que o preço atual) e msrp0 (se diferente)
+  if (h.low < g.price) g.low = h.low;
+  if (h.msrp0 !== g.msrp) g.msrp0 = h.msrp0;
+}
+
+const out = {
+  generatedAt: new Date().toISOString(), market: MARKET, currency: "BRL",
+  trackingSince: hist.since, items: [...items.values()],
+};
 await writeFile(new URL("../deals.json", import.meta.url), JSON.stringify(out));
-console.log(`${items.size} ofertas gravadas`);
+await writeFile(HIST, JSON.stringify(hist));
+console.log(`${items.size} ofertas gravadas; histórico com ${Object.keys(hist.items).length} jogos desde ${hist.since}`);
