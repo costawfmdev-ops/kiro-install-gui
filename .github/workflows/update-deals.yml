@@ -1,0 +1,34 @@
+name: Atualizar ofertas Xbox
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # a cada 6 horas
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-deals
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Coletar ofertas
+        run: node scripts/fetch_deals.mjs
+      - name: Commitar se mudou
+        run: |
+          if git diff --quiet -- deals.json; then
+            echo "Sem mudanças"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deals.json
+          git commit -m "chore: atualiza deals.json"
+          git push
