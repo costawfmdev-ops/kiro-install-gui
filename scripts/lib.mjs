@@ -18,11 +18,21 @@ export function lookupHours(title, hours) {
   return null;
 }
 
-/** Nota da crítica (0–100) a partir de data/critics.json, escolhendo o jogo de ano mais próximo. */
+/** Dados de crítica de data/critics.json, escolhendo o jogo de ano mais próximo.
+ *  Retorna { critic, src: "oc"|"mc", rec?, ocid? } ou null. OpenCritic tem prioridade sobre Metacritic. */
 export function lookupCritic(title, releasedYear, critics) {
   const cands = critics[core(title)] || critics[norm(title)];
   if (!cands?.length) return null;
-  if (!releasedYear) return cands.length === 1 ? cands[0].s : null;
-  const best = [...cands].sort((a, b) => Math.abs(a.y - releasedYear) - Math.abs(b.y - releasedYear))[0];
-  return Math.abs(best.y - releasedYear) <= 8 ? best.s : null;
+  let e;
+  if (!releasedYear) e = cands.length === 1 ? cands[0] : null;
+  else {
+    const best = [...cands].sort((a, b) => Math.abs(a.y - releasedYear) - Math.abs(b.y - releasedYear))[0];
+    e = Math.abs(best.y - releasedYear) <= 8 ? best : null;
+  }
+  if (!e) return null;
+  const out = e.oc != null ? { critic: e.oc, src: "oc" } : e.mc != null ? { critic: e.mc, src: "mc" } : null;
+  if (!out) return null;
+  if (e.rec != null) out.rec = e.rec;
+  if (e.id) out.ocid = +e.id;
+  return out;
 }

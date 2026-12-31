@@ -84,9 +84,9 @@ const criticsDb = (await readJSON("critics.json", { titles: {} })).titles;
 let nHours = 0, nCritic = 0;
 for (const g of items.values()) {
   const h = lookupHours(g.title, hoursDb); if (h) { g.hours = h; nHours++; }
-  const c = lookupCritic(g.title, g.released ? +g.released.slice(0, 4) : null, criticsDb); if (c) { g.critic = c; nCritic++; }
+  const c = lookupCritic(g.title, g.released ? +g.released.slice(0, 4) : null, criticsDb); if (c) { Object.assign(g, c); nCritic++; }
 }
-console.log(`horas curadas: ${nHours} · nota da crítica: ${nCritic}`);
+console.log(`horas curadas: ${nHours} · nota da crítica: ${nCritic} (OpenCritic: ${[...items.values()].filter(g => g.src === "oc").length}, com link: ${[...items.values()].filter(g => g.ocid).length})`);
 
 const out = {
   generatedAt: new Date().toISOString(), market: MARKET, currency: "BRL",
