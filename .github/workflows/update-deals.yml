@@ -23,6 +23,12 @@ jobs:
       - name: Atualizar notas da crítica (Wikidata, no máx. 1x por semana)
         continue-on-error: true
         run: node scripts/fetch_critics.mjs
+      - name: Atualizar dados da Steam (incremental, resolve jogos novos e renova preços)
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          BUDGET: "150"
+        run: node scripts/fetch_steam.mjs
       - name: Coletar ofertas
         run: node scripts/fetch_deals.mjs
       - name: Commitar se mudou

@@ -81,6 +81,7 @@ details p{margin:6px 0;max-width:900px} code{background:#222a35;padding:1px 5px;
   <label>Peso da duração: <span id="hv"></span><input type="range" id="hexp" min="0" max="1.5" step="0.25" value="1"></label>
   <label class="chk"><input type="checkbox" id="nobundle"> Ocultar pacotes/edições</label>
   <label class="chk"><input type="checkbox" id="lowonly"> Só mínimo histórico</label>
+  <label class="chk"><input type="checkbox" id="nosteam"> Ocultar se a Steam está &gt;10% mais barata</label>
   <label class="chk"><input type="checkbox" id="showown"> Mostrar jogos que tenho (<span id="ownn">0</span>)</label>
   <button id="reset">Restaurar padrões</button>
   <span class="hint" id="hint"></span>
@@ -91,8 +92,9 @@ details p{margin:6px 0;max-width:900px} code{background:#222a35;padding:1px 5px;
 <details>
   <summary>Como o score é calculado e de onde vêm os dados</summary>
   <p><b>Score (0–100)</b> é a posição percentil do jogo entre todas as ofertas (100 = melhor da lista, 50 = mediano), calculada sobre o valor <code>qualidade × confiança × horas ÷ preço</code>. Por ser um percentil, a escala não satura em 100.</p>
-  <p><b>Qualidade:</b> nota dos usuários (0–5) suavizada por média bayesiana (<code>(nota×n + 3,5×50)/(n+50)</code>). Quando há nota da crítica (OpenCritic), a nota combinada é 60% usuários + 40% crítica (crítica ÷ 20) e a confiança sobe 0,3. O resultado vai de 2,5★ = 0 a 5★ = 1 e é elevado ao "rigor com a nota" (padrão 2). <b>Confiança:</b> cresce com o log do número de avaliações e chega a 1 com 1.000 ou mais. <b>Horas:</b> duração curada quando existe (cerca de 300 jogos, os mais avaliados); senão, preço cheio ÷ R$ 8, entre 2 h e 60 h (máx. 30 h para pacotes/edições), marcada com "~". O "peso da duração" é o expoente aplicado às horas (0 ignora a duração). <b>Preço:</b> no mínimo R$ 5 no cálculo. Gêneros favoritados (☆) recebem +30%.</p>
+  <p><b>Qualidade:</b> cada fonte vira uma nota de 0 a 5 e as notas são combinadas com pesos: usuários do Xbox 40%, usuários da Steam 30% (% positivas ÷ 20) e crítica (OpenCritic ÷ 20) 30%. Se faltar uma fonte, os pesos das outras são redistribuídos. As notas dos usuários são suavizadas por média bayesiana (<code>(nota×n + 3,5×50)/(n+50)</code>). A confiança usa a soma das avaliações do Xbox e da Steam e sobe 0,3 quando há nota da crítica. O resultado vai de 2,5★ = 0 a 5★ = 1 e é elevado ao "rigor com a nota" (padrão 2). <b>Confiança:</b> cresce com o log do número de avaliações e chega a 1 com 1.000 ou mais. <b>Horas:</b> duração curada à mão quando existe (cerca de 300 jogos); senão, o <b>tempo mediano de jogo na Steam</b> (via SteamSpy) multiplicado por um fator de calibração calculado contra as horas curadas, marcado com "≈"; senão, preço cheio ÷ R$ 8, entre 2 h e 60 h (máx. 30 h para pacotes/edições), marcada com "~". O "peso da duração" é o expoente aplicado às horas (0 ignora a duração). <b>Preço:</b> no mínimo R$ 5 no cálculo. Gêneros favoritados (☆) recebem +30%.</p>
   <p><b>Horas curadas</b> são estimativas feitas à mão (arquivo <code>data/hours.json</code>): campanha principal para jogos lineares, ponto médio entre "só a história" e "história + extras" para mundos abertos e RPGs, e um tempo típico para jogos online sem fim. Pacotes somam os jogos incluídos. Não são medições do HowLongToBeat e podem errar em algumas horas. <b>Nota da crítica:</b> prioriza a média dos críticos de destaque do <b>OpenCritic</b> (0–100) e, se o jogo não tiver, usa o Metacritic. O card mostra também a % de críticos que recomendam e leva ao jogo no OpenCritic. Os valores vêm do Wikidata (base aberta), não do próprio site, e podem estar desatualizados; o ano de lançamento escolhe o jogo certo quando há versões com o mesmo nome. Cobre cerca de 38% das ofertas.</p>
+  <p><b>Steam:</b> o jogo é associado pelo nome (busca da loja da Steam) quando tem 200+ avaliações no Xbox e não é pacote; cerca de metade desses jogos existe na Steam. O card mostra a % de avaliações positivas, o preço em reais e o link. "Mais barato na Steam/no Xbox" compara os dois preços atuais com margem de 10%; a cópia da Steam é só para PC, então a comparação é informativa. Sem Steam, o jogo usa só as outras fontes.</p>
   <p><b>Game Pass:</b> se você não assina, o jogo conta normalmente. Se assina, os jogos incluídos são ocultados, pois você já pode jogá-los sem comprar.</p>
   <p><b>Histórico de preços:</b> o job que atualiza as ofertas registra o menor preço e o primeiro preço cheio de cada jogo desde o início da coleta. O selo "mínimo histórico" só aparece depois de 14 dias de coleta, para não marcar tudo no primeiro dia. Se o preço cheio subiu desde que o jogo foi visto pela primeira vez, o desconto é calculado sobre o preço cheio mais baixo registrado e o card mostra "preço cheio subiu".</p>
   <p><b>Outras marcas:</b> "pacote/edição" (nome indica bundle, coleção, deluxe etc., cujo preço cheio infla a estimativa de horas), "lançamento recente" (menos de 12 meses) e "acaba em N d" (3 dias ou menos).</p>
@@ -159,10 +161,13 @@ function enrich(g){
   const n = Number(g.ratings)||0, r = Number(g.rating)||0;
   const bayes = r>0 ? (r*n + PRIOR_MEAN*PRIOR_N)/(n+PRIOR_N) : PRIOR_MEAN;
   const critic = Number(g.critic)>0 ? Number(g.critic) : null;                // nota da crítica, 0–100
-  const blended = critic ? 0.6*bayes + 0.4*(critic/20) : bayes;                // usuários 60% + crítica 40% (escala 0–5)
-  const conf = Math.min(1, Math.log10(1+n)/Math.log10(1+1000) + (critic?0.3:0)); // a crítica reforça jogos com poucas avaliações
+  const sn = Number(g.sn)||0, sr = Number(g.sr);                               // avaliações da Steam: total e % positivas
+  const steam5 = sn>0 && isFinite(sr) ? (sr/20*sn + PRIOR_MEAN*PRIOR_N)/(sn+PRIOR_N) : null;
+  const comps = [[bayes,0.4]]; if(steam5!=null) comps.push([steam5,0.3]); if(critic) comps.push([critic/20,0.3]);
+  const blended = comps.reduce((a,c)=>a+c[0]*c[1],0) / comps.reduce((a,c)=>a+c[1],0); // pesos renormalizados entre as fontes que existem
+  const conf = Math.min(1, Math.log10(1+n+sn)/Math.log10(1+1000) + (critic?0.3:0));    // a crítica reforça jogos com poucas avaliações
   const bundle = BUNDLE_RE.test(g.title||"");
-  const hoursKnown = Number(g.hours)>0;
+  const hoursKnown = Number(g.hours)>0;                                       // curada (c) ou derivada da Steam (s)
   const hours = hoursKnown ? Number(g.hours) : clamp(ref/8, 2, bundle?30:60);
   const endsAt = parseEnds(g.ends);
   const daysLeft = endsAt ? Math.ceil((endsAt-Date.now())/DAY) : null;
@@ -171,13 +176,14 @@ function enrich(g){
   let atLow = false;
   if(g.low!=null) atLow = price<=Number(g.low)+0.005;                 // histórico explícito (exemplo/importado)
   else if(STATE.trackDays>=LOW_AFTER_DAYS && g.id && !/^(seed|imp)/.test(g.id)) atLow = true; // sem "low" = menor preço já visto
-  return {...g, price, msrp:ref, bayes, blended, critic, conf, bundle, hours:Math.round(hours*10)/10, hoursKnown,
+  return {...g, price, msrp:ref, bayes, steam5, blended, critic, conf, bundle, hours:Math.round(hours*10)/10, hoursKnown,
     disc: ref>0 ? Math.max(0,Math.round((1-price/ref)*100)) : 0,
     inflated: !!(g.msrp0 && g.msrp0<msrpNow*0.87), msrpNow,
     perHour: price/hours, atLow, endsAt, daysLeft,
     year: rel&&!isNaN(rel) ? rel.getUTCFullYear() : null,
     recent: ageDays!=null && ageDays<365,
-    q0: clamp((blended-2.5)/2.5,0,1)};
+    q0: clamp((blended-2.5)/2.5,0,1),
+    steamCheaper: !!(g.sp && g.sp < price*0.9), xboxCheaper: !!(g.sp && price < g.sp*0.9)};
 }
 /* ---------- score (depende das preferências) ---------- */
 function rescore(){
@@ -270,7 +276,7 @@ function render(){
   rescore();
   const q = norm($("q").value), genre=$("genre").value, plat=$("plat").value, endsin=+$("endsin").value,
         pmax=+$("pmax").value, dmin=+$("dmin").value, rmin=+$("rmin").value,
-        nobundle=$("nobundle").checked, low=$("lowonly").checked, showown=$("showown").checked;
+        nobundle=$("nobundle").checked, low=$("lowonly").checked, nosteam=$("nosteam").checked, showown=$("showown").checked;
   const owned = new Set(PREFS.owned), hideGp = PREFS.gp==="yes";
   $("pv").textContent = fmt(pmax); $("dv").textContent = dmin+"%"; $("rv").textContent = rmin;
   $("qv").textContent = PREFS.qexp; $("hv").textContent = PREFS.hexp; $("ownn").textContent = owned.size;
@@ -278,7 +284,7 @@ function render(){
   const rank = new Map([...ALL].sort(SORTS.score).map((g,i)=>[g.id,i+1]));
   const list = ALL.filter(g =>
     (!q||norm(g.title).includes(q)) && (!genre||g.genre===genre) && g.price<=pmax &&
-    g.disc>=dmin && g.blended>=rmin && !(hideGp&&g.gamepass) && !(low&&!g.atLow) && !(nobundle&&g.bundle) &&
+    g.disc>=dmin && g.blended>=rmin && !(hideGp&&g.gamepass) && !(low&&!g.atLow) && !(nobundle&&g.bundle) && !(nosteam&&g.steamCheaper) &&
     (!plat || !g.platforms || !g.platforms.length || g.platforms.includes(plat)) &&
     (!endsin || (g.daysLeft!=null && g.daysLeft<=endsin)) &&
     (showown || !owned.has(g.id))
@@ -296,6 +302,8 @@ function render(){
         ${g.gamepass?'<span class="t w">Game Pass</span>':""}
         ${g.atLow?'<span class="t g">mínimo histórico</span>':""}
         ${g.bundle?'<span class="t">pacote/edição</span>':""}
+        ${g.steamCheaper?`<span class="t w" title="Cópia para PC na Steam: ${fmt(g.sp)}">mais barato na Steam</span>`:""}
+        ${g.xboxCheaper?`<span class="t g" title="Cópia para PC na Steam: ${fmt(g.sp)}">mais barato no Xbox</span>`:""}
         ${g.inflated?`<span class="t r" title="Preço cheio atual ${fmt(g.msrpNow)}; desconto calculado sobre ${fmt(g.msrp)}">preço cheio subiu</span>`:""}
         ${g.daysLeft!=null&&g.daysLeft<=3?`<span class="t r">acaba em ${Math.max(g.daysLeft,0)} d</span>`:""}
         ${owned.has(g.id)?'<span class="t">você tem</span>':""}
@@ -307,8 +315,9 @@ function render(){
         <span>Score: <b>${g.score}</b>/100</span>
         <span>Usuários: <b>${g.bayes.toFixed(2)}★</b> (${(g.ratings||0).toLocaleString("pt-BR")})</span>
         <span>${g.critic?`${g.src==="mc"?"Metacritic":"OpenCritic"}: ${g.ocid?`<a href="https://opencritic.com/game/${g.ocid}/x" target="_blank" rel="noopener" style="color:var(--ac2)" title="Abrir no OpenCritic"><b>${g.critic}</b></a>`:`<b>${g.critic}</b>`}${g.rec!=null?` · ${g.rec}% recomendam`:""}`:"Crítica: <b>—</b>"}</span>
-        <span title="${g.hoursKnown?"Duração curada":"Estimada pelo preço cheio"}">Duração: <b>${g.hoursKnown?"":"~"}${g.hours} h</b></span>
+        <span title="${g.hsrc==="s"?"Derivada do tempo mediano de jogo na Steam, calibrado com horas curadas (erro típico ~1,5x)":g.hoursKnown?"Duração curada":"Estimada pelo preço cheio"}">Duração: <b>${g.hsrc==="s"?"≈":g.hoursKnown?"":"~"}${g.hours} h</b></span>
         <span>Por hora: <b>${fmt(g.perHour)}</b></span>
+        ${g.sid?`<span style="grid-column:1/-1">Steam: <a href="https://store.steampowered.com/app/${g.sid}" target="_blank" rel="noopener" style="color:var(--ac2)">${g.sr!=null?`<b>${g.sr}%</b> positivas (${g.sn>=1000?Math.round(g.sn/1000).toLocaleString("pt-BR")+" mil":g.sn})`:"ver na loja"}</a>${g.sp?` · <b>${fmt(g.sp)}</b>`:""}</span>`:""}
         ${g.endsAt?`<span style="grid-column:1/-1">Termina: <b>${g.endsAt.toLocaleDateString("pt-BR")}</b></span>`:""}
       </div>
       <div class="act"><button data-own="${esc(g.id)}">${owned.has(g.id)?"Não tenho":"Já tenho"}</button></div>
@@ -319,7 +328,7 @@ function render(){
 }
 
 /* ---------- eventos ---------- */
-["q","sort","genre","plat","endsin","pmax","dmin","rmin","nobundle","lowonly","showown"].forEach(id=>$(id).addEventListener("input",()=>{LIMIT=120;render();}));
+["q","sort","genre","plat","endsin","pmax","dmin","rmin","nobundle","lowonly","nosteam","showown"].forEach(id=>$(id).addEventListener("input",()=>{LIMIT=120;render();}));
 $("gp").addEventListener("input",()=>{PREFS.gp=$("gp").value;savePrefs();render();});
 $("qexp").addEventListener("input",()=>{PREFS.qexp=+$("qexp").value;savePrefs();render();});
 $("hexp").addEventListener("input",()=>{PREFS.hexp=+$("hexp").value;savePrefs();render();});
