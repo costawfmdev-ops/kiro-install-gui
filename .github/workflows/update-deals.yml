@@ -24,11 +24,11 @@ jobs:
         run: node scripts/fetch_deals.mjs
       - name: Commitar se mudou
         run: |
-          if git diff --quiet -- deals.json; then
+          if git diff --quiet -- deals.json history.json; then
             echo "Sem mudanças"; exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deals.json
+          git add deals.json history.json
           git commit -m "chore: atualiza deals.json"
           git push
