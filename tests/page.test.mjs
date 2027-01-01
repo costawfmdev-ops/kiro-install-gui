@@ -71,14 +71,14 @@ test("'Por que esse score?' traz a conta com os números", async () => {
 
 test("filtros vão para a URL e voltam ao abrir o link", async () => {
   const p1 = await openPage();
-  p1.fire("dur", "mid"); p1.fire("nobundle", true); p1.fire("gp", "ult"); p1.fire("qexp", "3");
+  p1.fire("dur", "mid"); p1.fire("nobundle", true); p1.fire("gp", "ult"); p1.fire("qexp", "4");
   const hash = p1.w.location.hash;
-  assert.match(hash, /dur=mid/); assert.match(hash, /nobundle=1/); assert.match(hash, /gp=ult/); assert.match(hash, /qexp=3/);
+  assert.match(hash, /dur=mid/); assert.match(hash, /nobundle=1/); assert.match(hash, /gp=ult/); assert.match(hash, /qexp=4/);
   const p2 = await openPage({ hash });
   assert.equal(p2.d.getElementById("dur").value, "mid");
   assert.equal(p2.d.getElementById("nobundle").checked, true);
   assert.equal(p2.d.getElementById("gp").value, "ult");
-  assert.equal(p2.d.getElementById("qexp").value, "3");
+  assert.equal(p2.d.getElementById("qexp").value, "4");
 });
 
 test("sem filtros a URL fica limpa", async () => {
@@ -90,12 +90,14 @@ test("perfis aplicam filtros e pesos", async () => {
   const { d, fire, titles } = await openPage();
   fire("preset", "short");
   assert.equal(d.getElementById("dur").value, "short");
-  assert.equal(d.getElementById("hexp").value, "0.5");
+  assert.equal(d.getElementById("hexp").value, "0.25");
+  assert.equal(d.getElementById("pexp").value, "0.5");
   fire("preset", "master");
   assert.equal(d.getElementById("qexp").value, "4");
   assert.ok(!titles().includes("Jogo Ruim"));         // nota mínima 4,2
   fire("preset", "");
-  assert.equal(d.getElementById("qexp").value, "2");
+  assert.equal(d.getElementById("qexp").value, "3");       // volta ao padrão
+  assert.equal(d.getElementById("pexp").value, "0.1");
 });
 
 test("modo orçamento respeita custo e nº de jogos e é ótimo (comparado com força bruta)", async () => {
@@ -174,4 +176,54 @@ test("horas efetivas: teto de 60 h e desconto para duração de baixa confiança
   assert.equal(e("L1").he, 60);
   assert.equal(e("L2").he, 36);          // 60 (teto) × 0,6
   assert.equal(e("L1").hours, 200);       // a exibição mantém a duração informada
+});
+
+/* ---- modelo de score: qualidade manda, promoção é oportunidade, preço desempata ---- */
+const gamesQ = () => {
+  const b = { price: 30, msrp: 100, genre: "Ação", released: "2019-05-01", hsrc: "c", hc: "m" };
+  return [
+    { ...b, id: "EX", title: "Excelente Caro", k: "excelente caro", price: 150, msrp: 300, rating: 4.9, ratings: 20000, hours: 40 },
+    { ...b, id: "MB", title: "Mediano Barato", k: "mediano barato", price: 8, msrp: 53, rating: 4.1, ratings: 2000, hours: 20 },
+    { ...b, id: "D60", title: "Desconto 60", k: "desconto 60", price: 40, msrp: 100, rating: 4.5, ratings: 3000, hours: 20 },
+    { ...b, id: "D90", title: "Desconto 90", k: "desconto 90", price: 40, msrp: 400, rating: 4.5, ratings: 3000, hours: 20 },
+    { ...b, id: "D30", title: "Desconto 30", k: "desconto 30", price: 40, msrp: 57, rating: 4.5, ratings: 3000, hours: 20 },
+  ];
+};
+
+test("qualidade manda: jogo excelente e caro ganha de jogo mediano e baratíssimo", async () => {
+  const { titles } = await openPage({ items: gamesQ() });
+  const t = titles();
+  assert.ok(t.indexOf("Excelente Caro") < t.indexOf("Mediano Barato"));
+});
+
+test("desconto satura em 60%: 90% não pontua mais que 60%, mas ambos ganham de 30%", async () => {
+  const { w } = await openPage({ items: gamesQ() });
+  const f = id => w.XO.all().find(g => g.id === id).dfac;
+  assert.ok(Math.abs(f("D60") - f("D90")) < 1e-9);
+  assert.ok(f("D60") > f("D30"));
+});
+
+test("peso do preço no máximo favorece o barato; no zero ignora o preço", async () => {
+  const a = await openPage({ items: gamesQ() });
+  a.fire("pexp", "1"); a.fire("qexp", "1");
+  const ta = a.titles();
+  assert.ok(ta.indexOf("Mediano Barato") < ta.indexOf("Excelente Caro"));
+  const b = await openPage({ items: gamesQ() });
+  b.fire("pexp", "0");
+  assert.ok(b.w.XO.all().every(g => g.pfac === 1));
+});
+
+test("pesos novos vão para a URL e voltam", async () => {
+  const p1 = await openPage(); p1.fire("pexp", "0.5"); p1.fire("dexp", "1.5");
+  assert.match(p1.w.location.hash, /pexp=0\.5/); assert.match(p1.w.location.hash, /dexp=1\.5/);
+  const p2 = await openPage({ hash: p1.w.location.hash });
+  assert.equal(p2.d.getElementById("pexp").value, "0.5"); assert.equal(p2.d.getElementById("dexp").value, "1.5");
+});
+
+test("bônus de melhor faixa do histórico (pp>=90) entra no fator de promoção", async () => {
+  const it = gamesQ(); it[2].pp = 95; it[3].low = 20;   // D90 já esteve mais barato (não está no mínimo); D60 está na melhor faixa
+  const { w } = await openPage({ items: it });
+  const g = w.XO.all().find(x => x.id === "D60"), h = w.XO.all().find(x => x.id === "D90");
+  assert.equal(h.atLow, false);
+  assert.ok(Math.abs(g.dfac / h.dfac - 1.1) < 1e-9);
 });
