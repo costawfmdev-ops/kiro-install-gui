@@ -7,7 +7,8 @@
 // REL_BUDGET (anos de lançamento por execução, padrão 100), MIN_RATINGS (padrão 200), SLEEP_MS (padrão 1100),
 // RETRY_MISSES=1 (refaz buscas que falharam).
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { core, sameGameBase, steamYear } from "./lib.mjs";
+import { core, sameGameBase } from "./lib.mjs";
+import { applySpy as applySpyData, parsePrices, parseReleaseYear } from "./parsers.mjs";
 
 const BUDGET = process.env.BUDGET != null ? +process.env.BUDGET : 250, TAGS_BUDGET = process.env.TAGS_BUDGET != null ? +process.env.TAGS_BUDGET : 150, REL_BUDGET = process.env.REL_BUDGET != null ? +process.env.REL_BUDGET : 100, MIN_RATINGS = +process.env.MIN_RATINGS || 200, SLEEP = +process.env.SLEEP_MS || 1100;
 const OUT = new URL("../data/steam.json", import.meta.url);
@@ -25,21 +26,7 @@ const get = async (url, tries = 2) => {
   }
 };
 
-// Lê a resposta do SteamSpy para dentro da entrada: avaliações, tempo de jogo, donos e marcas de modo (online/co-op).
-function applySpy(e, sp) {
-  e.pos = sp.positive || 0; e.neg = sp.negative || 0;
-  e.avg = Math.round((sp.average_forever || 0) / 6) / 10;   // minutos -> horas (1 casa)
-  e.med = Math.round((sp.median_forever || 0) / 6) / 10;
-  e.own = parseInt(String(sp.owners || "0").replace(/,/g, ""), 10) || 0; // limite inferior da faixa de donos
-  const t = Array.isArray(sp.tags) ? {} : (sp.tags || {});
-  // votos brutos de tags; a regra "jogo online" fica em fetch_deals.mjs, para poder ser ajustada sem recoletar
-  e.ts = t["Singleplayer"] || 0;
-  e.tm = Math.max(t["Multiplayer"] || 0, t["PvP"] || 0, t["Online Co-Op"] || 0, t["Massively Multiplayer"] || 0);
-  e.tc = (t["Co-op"] || 0) + (t["Online Co-Op"] || 0);
-  e.tags = Object.entries(t).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => n);   // nomes das tags mais votadas (p/ "parecidos com o que gostei")
-  delete e.mp; delete e.co;
-  e.tg = 1; e.upd = today;
-}
+const applySpy = (e, sp) => applySpyData(e, sp, today);
 let db = { version: 1, items: {} };
 try { db = JSON.parse(await readFile(OUT, "utf8")); } catch { /* primeira execução */ }
 const deals = JSON.parse(await readFile(new URL("../deals.json", import.meta.url), "utf8")).items;
@@ -139,7 +126,7 @@ const undated = Object.entries(db.items).filter(([, e]) => e.app && e.yr == null
 for (const [, e] of undated) {
   try {
     const p = await get(`https://store.steampowered.com/api/appdetails?appids=${e.app}&filters=release_date&cc=br&l=english`);
-    e.yr = steamYear(p?.[e.app]?.data?.release_date?.date); dated++;          // 0 = sem data (não tenta de novo)
+    e.yr = parseReleaseYear(p, e.app); dated++;          // 0 = sem data (não tenta de novo)
     await sleep(1500);
     if (dated % 25 === 0) { await mkdir(new URL("../data/", import.meta.url), { recursive: true }); await writeFile(OUT, JSON.stringify(db)); console.log(`… anos de lançamento ${dated}/${undated.length}`); }
   } catch (err) { errors++; console.log("erro (ano):", e.name, "-", err.message); if (errors >= 8) break; }
@@ -151,7 +138,7 @@ db.prices = {};
 for (let i = 0; i < apps.length; i += 50) {
   try {
     const p = await get(`https://store.steampowered.com/api/appdetails?appids=${apps.slice(i, i + 50).join(",")}&filters=price_overview&cc=br`);
-    for (const [id, v] of Object.entries(p)) { const po = v?.data?.price_overview; if (v?.success && po) db.prices[id] = [po.final / 100, po.initial / 100]; }
+    Object.assign(db.prices, parsePrices(p));
   } catch (err) { console.log("preços (lote falhou):", err.message); }
   await sleep(1500);
 }

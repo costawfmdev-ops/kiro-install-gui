@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-4lwQIaIh1z5iuf4SHzhrH5JSS6XKp7+555uaHzLlCkY='; style-src 'unsafe-inline'; img-src https://store-images.s-microsoft.com; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://costawfmdev-ops.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Ofertas Xbox · bons jogos em promoção</title>
 <style>
-:root{--bg:#0e1116;--card:#171c24;--bd:#262d38;--tx:#e6e9ee;--mu:#8b95a5;--ac:#107c10;--ac2:#3fd13f;--warn:#e0a526}
+:root{--bg:#0e1116;--card:#171c24;--bd:#262d38;--tx:#e6e9ee;--mu:#8b95a5;--ac:#0c6a0c;--ac2:#3fd13f;--warn:#e0a526}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
 header{padding:16px 20px;border-bottom:1px solid var(--bd);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
@@ -67,6 +69,10 @@ details.doc p{margin:6px 0;max-width:900px} code{background:#222a35;padding:1px 
 footer{padding:14px 20px 28px;color:var(--mu);font-size:12px;border-top:1px solid var(--bd)}
 footer a{color:var(--ac2)}
 a{color:var(--ac2)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:8px;top:-48px;background:#fff;color:#000;padding:8px 12px;border-radius:6px;z-index:10}
+.skip:focus{top:8px}
+:focus-visible{outline:2px solid #3fd13f;outline-offset:2px}
 #filters>summary{cursor:pointer;padding:10px 20px;font-size:13px;color:var(--mu);border-bottom:1px solid var(--bd);list-style-position:inside}
 .hintbar{padding:8px 20px 0}
 @media (max-width:700px){
@@ -96,6 +102,7 @@ a{color:var(--ac2)}
 </style>
 </head>
 <body>
+<a class="skip" href="#list">Pular para a lista de jogos</a>
 <header>
   <h1>🎮 Ofertas Xbox · bons jogos em promoção</h1>
   <div>
@@ -106,10 +113,11 @@ a{color:var(--ac2)}
     <input type="file" id="file" accept=".json" hidden>
   </div>
 </header>
-<div id="banner"></div>
+<div id="banner" role="status" aria-live="polite"></div>
 
 <details id="filters" open>
 <summary>Filtros, pesos e ferramentas</summary>
+<section aria-label="Filtros, pesos e ferramentas">
 <div class="bar">
   <label>Buscar<input id="q" placeholder="título…"></label>
   <label>Ordenar por
@@ -128,7 +136,7 @@ a{color:var(--ac2)}
     <select id="kind"><option value="games">Jogos</option><option value="packs">Pacotes</option><option value="all">Jogos e pacotes</option></select></label>
   <label>Faixa mínima
     <select id="tiermin"><option value="">Qualquer</option><option value="bom">Bom ou melhor</option><option value="muito-bom">Muito bom ou melhor</option><option value="imperdivel">Só imperdíveis</option></select></label>
-  <label>Gênero<span style="display:flex;gap:4px"><select id="genre"><option value="">Todos</option></select><button id="fav" title="Favoritar/desfavoritar o gênero selecionado (+30% no score)" style="width:auto">☆</button></span></label>
+  <label>Gênero<span style="display:flex;gap:4px"><select id="genre"><option value="">Todos</option></select><button id="fav" aria-label="Favoritar o gênero selecionado (+30% no score)" title="Favoritar/desfavoritar o gênero selecionado (+30% no score)" style="width:auto">☆</button></span></label>
   <label>Plataforma<select id="plat"><option value="">Todas</option><option value="XboxSeriesX">Xbox Series X|S</option><option value="XboxOne">Xbox One</option><option value="PC">PC</option></select></label>
   <label>Acaba em<select id="endsin"><option value="0">Qualquer prazo</option><option value="2">até 2 dias</option><option value="7">até 7 dias</option><option value="30">até 30 dias</option></select></label>
   <label>Duração<select id="dur"><option value="">Qualquer</option><option value="short">até 10 h</option><option value="mid">10 a 30 h</option><option value="long">mais de 30 h</option></select></label>
@@ -178,23 +186,33 @@ a{color:var(--ac2)}
   <button class="p" id="mkbudget">Montar combo</button>
   <button id="copylink">Copiar link desta visão</button>
   <button id="expwatch">Exportar lista de desejos</button>
+  <button id="pastebtn" aria-expanded="false" aria-controls="pastebox">Colar lista de jogos que tenho</button>
   <button id="clearliked" title="Esquecer os jogos marcados com ♥">Limpar curtidos (<span id="likedn">0</span>)</button>
   <button id="reset">Restaurar padrões</button>
 </div>
+</section>
 </details>
-<div class="hintbar"><span class="hint" id="hint"></span></div>
+<div class="hintbar"><span class="hint" id="hint" role="status" aria-live="polite"></span></div>
 
-<div id="budgetOut"></div>
-<main id="list"></main>
+<div id="pastebox" role="region" aria-label="Colar lista de jogos que tenho" hidden style="margin:12px 20px;padding:12px;border:1px solid var(--bd);border-radius:10px">
+  <label for="pastetext" style="font-size:13px;color:var(--mu)">Um título por linha (de uma planilha, da sua biblioteca). Números, plataformas entre colchetes e colunas separadas por tab são ignorados. Fica só neste navegador e vale também para jogos que entrarem em promoção depois.</label>
+  <textarea id="pastetext" rows="6" style="width:100%;margin:6px 0;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:8px;font:inherit" placeholder="The Witcher 3: Wild Hunt&#10;Hades&#10;Forza Horizon 5"></textarea>
+  <button class="p" id="pasteok" style="width:auto">Marcar como tenho</button>
+  <button id="pastecancel" style="width:auto">Fechar</button>
+  <button id="pasteclear" style="width:auto" title="Esquece os jogos marcados por esta lista">Esquecer a lista colada</button>
+  <div id="pasteout" role="status" aria-live="polite" style="font-size:13px;margin-top:6px"></div>
+</div>
+<div id="budgetOut" role="region" aria-label="Combinação para o orçamento"></div>
+<main id="list" tabindex="-1"></main>
 
 <details class="doc">
   <summary>Como o score é calculado e de onde vêm os dados</summary>
   <p><b>Ideia do ranking:</b> ele responde "quais bons jogos vale aproveitar agora, porque estão em promoção?", e não "qual é o mais barato". A qualidade manda; a promoção é o sinal de oportunidade; duração e preço pesam pouco. O <b>score (0–100)</b> é a posição percentil entre as ofertas do mesmo tipo (jogos ou pacotes; 100 = melhor da lista, 50 = mediano), calculada sobre o valor <code>qualidade^rigor × confiança × (horas/20)^peso × promoção^peso × (preço/50)^-peso</code>. O botão "Por que esse score?" de cada card mostra a conta com os números do jogo.</p>
   <p><b>Faixa de compra:</b> além do score relativo, cada jogo recebe uma faixa com critérios fixos, que não mudam quando a lista de ofertas muda: <b>Imperdível</b> (nota 4,5★+, confiança alta e 50%+ de desconto), <b>Muito bom</b> (4,3★+ e 40%+), <b>Bom</b> (4,0★+ e 30%+), <b>Regular</b> (3,5★+), <b>Fraco</b> (abaixo disso) e <b>Poucos dados</b> (confiança baixa). O filtro "Faixa mínima" usa essas faixas.</p>
-  <p><b>Qualidade:</b> cada fonte vira uma nota de 0 a 5 e as notas são combinadas com pesos: usuários do Xbox 40%, usuários da Steam 30% (% positivas ÷ 20) e crítica (OpenCritic ÷ 20) 30%. Se faltar uma fonte, os pesos das outras são redistribuídos. As notas dos usuários são suavizadas por média bayesiana (<code>(nota×n + 3,5×50)/(n+50)</code>). O resultado vai de 2,5★ = 0 a 5★ = 1 e é elevado ao "rigor com a nota" (padrão 3): um jogo 4,8★ vale bem mais que um 4,2★. <b>Confiança:</b> cresce com o log da soma das avaliações do Xbox e da Steam, chega a 1 com 1.000 ou mais e sobe 0,3 quando há nota da crítica.</p>
+  <p><b>Qualidade:</b> cada fonte vira uma nota de 0 a 5 e as notas são combinadas com pesos: usuários do Xbox 35%, usuários da Steam 40% (% positivas ÷ 20) e crítica (OpenCritic ÷ 20) 25%. Os pesos vêm de uma calibração com os ~400 jogos que têm as três fontes (a confiabilidade estimada de cada uma), e cada fonte é corrigida pelo seu viés médio: a Steam dá notas cerca de 0,3★ acima da crítica, o que favoreceria jogos que têm dados da Steam. Se faltar uma fonte, os pesos das outras são redistribuídos. As notas dos usuários são suavizadas por média bayesiana (<code>(nota×n + 3,5×50)/(n+50)</code>). O resultado vai de 2,5★ = 0 a 5★ = 1 e é elevado ao "rigor com a nota" (padrão 3): um jogo 4,8★ vale bem mais que um 4,2★. <b>Confiança:</b> cresce com o log da soma das avaliações do Xbox e da Steam, chega a 1 com 1.000 ou mais e sobe 0,3 quando há nota da crítica.</p>
   <p><b>Promoção:</b> o fator vai de 0,8 (10% de desconto) a 1,2 (60% ou mais) e não cresce depois disso, porque 50% num jogo caro já é uma boa oportunidade. Jogos no mínimo histórico ou na melhor faixa de preço (percentil 90+) ganham +10% (só depois de 14 dias de coleta). O desconto é medido contra o <b>menor preço cheio conhecido</b>: o do Xbox hoje, o primeiro que registramos e o da Steam, quando o jogo existe lá; isso evita "descontos" sobre preço inflado. <b>Duração:</b> fator (horas efetivas ÷ 20)^0,5 por padrão, então um ótimo jogo curto perde pouco; as horas efetivas têm teto de 60 h e desconto de 40% quando a duração tem confiança baixa. <b>Preço:</b> fator (preço ÷ R$ 50)^-0,1, com piso de R$ 5: o preço desempata, não decide. Gêneros favoritados (☆) recebem +30%. Todos os pesos têm controle próprio e os perfis os ajustam de uma vez.</p>
-  <p><b>Horas:</b> (1) duração curada à mão (<code>data/hours.json</code>): campanha principal para jogos lineares, ponto médio entre "só a história" e "história + extras" para mundos abertos e RPGs, tempo típico para jogos online; pacotes somam os jogos. Cada valor tem confiança alta, média ou baixa, e não são medições do HowLongToBeat. (2) Senão, a <b>mediana de tempo de jogo na Steam</b> (via SteamSpy) multiplicada por um fator calibrado contra as horas curadas, com fatores separados para jogos de um jogador e jogos online (limitados a 40 h); marcada com "≈". Se ficar abaixo de 1/3 da estimativa pelo preço (comum em jogos de outro launcher), usa a média geométrica das duas e marca confiança baixa. (3) Senão, preço cheio ÷ R$ 8, entre 2 h e 60 h (máx. 30 h para edições especiais), marcada com "~".</p>
-  <p><b>Crítica:</b> nota dos críticos de destaque do <b>OpenCritic</b> (0–100), lida do Wikidata (base aberta) com o ano de lançamento escolhendo o jogo certo; se não houver, Metacritic (Wikidata) e, por fim, o Metascore que a busca da Steam devolve ("Metacritic (Steam)"). Podem estar desatualizadas. <b>Steam:</b> associação pelo nome (busca da loja e, se falhar, ID do Wikidata conferido pelo nome) para jogos com 100+ avaliações no Xbox que não são pacotes. Uma reedição (remaster, remake) nunca é associada ao original mais antigo. A cópia da Steam é só para PC, então "mais barato na Steam/no Xbox" (margem de 10%) é informativo.</p>
+  <p><b>Horas:</b> (1) duração curada à mão (<code>data/hours.json</code>): campanha principal para jogos lineares, ponto médio entre "só a história" e "história + extras" para mundos abertos e RPGs, tempo típico para jogos online; pacotes somam os jogos. Cada valor tem confiança alta, média ou baixa, e não são medições do HowLongToBeat. (2) Senão, a <b>mediana de tempo de jogo na Steam</b> (via SteamSpy) multiplicada por um fator calibrado contra as horas curadas, com fatores separados para jogos de um jogador e jogos online (limitados a 40 h); marcada com "≈". Se ficar abaixo de 1/3 da estimativa pelo preço (comum em jogos de outro launcher), usa a média geométrica das duas e marca confiança baixa. (3) Senão, uma estimativa por regressão (preço cheio, número de avaliações, ano e gênero, treinada nos jogos de duração conhecida; teto de 40 h), marcada com "~" e sem o desconto de 40%, porque o teto já é menor. Ela erra ×1,55 na mediana, contra ×1,65 de "preço ÷ 8": um ganho pequeno. (4) Pacotes sem dado usam preço cheio ÷ R$ 8.</p>
+  <p><b>Crítica:</b> nota dos críticos de destaque do <b>OpenCritic</b> (0–100), lida do Wikidata (base aberta) com o ano de lançamento escolhendo o jogo certo; se não houver, Metacritic (Wikidata), depois o Metascore que a busca da Steam devolve ("Metacritic (Steam)") e, por último, o CriticDB (Wikidata). Podem estar desatualizadas. <b>Steam:</b> associação pelo nome (busca da loja e, se falhar, ID do Wikidata conferido pelo nome) para jogos com 30+ avaliações no Xbox que não são pacotes. Uma reedição (remaster, remake) nunca é associada ao original mais antigo. A cópia da Steam é só para PC, então "mais barato na Steam/no Xbox" (margem de 10%) é informativo.</p>
   <p><b>Game Pass:</b> os planos vêm dos dados da loja (Ultimate, Premium, Essential, Console, PC, EA Play, Ubisoft+). Escolha sua assinatura em "Minha assinatura" para ocultar o que já está incluída nela. "Sai do Game Pass em breve" vem da lista pública do catálogo.</p>
   <p><b>Histórico de preços e "vale esperar?":</b> a cada atualização registramos a série de preços de cada jogo. O selo "mínimo histórico", o percentil e o veredito só aparecem depois de 14 dias de coleta. Dias sem promoção contam como preço cheio. O veredito diz se este é o menor preço já visto, ou a que preço o jogo já esteve, e quantas promoções vimos. Se o preço cheio subiu desde que o jogo foi visto pela primeira vez, o card mostra "preço cheio subiu".</p>
   <p><b>Pacotes e edições:</b> pacotes com vários jogos ficam numa lista própria ("Mostrar: Pacotes"), com o score calculado só entre pacotes, porque a nota deles é aproximada. Por padrão cada jogo aparece uma vez, na edição mais barata, com a lista das outras. <b>Modo orçamento:</b> escolhe, entre os jogos visíveis, a combinação que cabe no valor informado (e no máximo de jogos) com mais "horas de qualidade" (qualidade × confiança × horas efetivas).</p>
@@ -209,8 +227,10 @@ a{color:var(--ac2)}
 const CFG = {market:"BR", currency:"BRL", cacheKey:"xbox-deals-v1", prefKey:"xbox-prefs-v1", timeout:12000,
   repo:"costawfmdev-ops/kiro-install-gui", staleHours:24, imgBase:"https://store-images.s-microsoft.com/image/"};
 const PRIOR_MEAN = 3.5, PRIOR_N = 50, MIN_PRICE = 5, FAV_BOOST = 1.3, LOW_AFTER_DAYS = 14, DAY = 864e5;
-const W_XBOX = 0.4, W_STEAM = 0.3, W_CRITIC = 0.3, HOURS_CAP = 60, LOW_CONF_HOURS = 0.6;
-const DEFAULTS = {gp:"no", qexp:3, hexp:0.5, pexp:0.1, dexp:1, owned:[], fav:[], watch:{}, liked:{}};
+// Pesos e correção de viés calibrados com os jogos que têm as três fontes (ver docs/xbox-ofertas.md).
+const W_XBOX = 0.35, W_STEAM = 0.40, W_CRITIC = 0.25, BIAS = {xbox:0.04, steam:-0.17, critic:0.12};
+const HOURS_CAP = 60, PRIOR_HOURS_CAP = 40, LOW_CONF_HOURS = 0.6;
+const DEFAULTS = {gp:"no", qexp:3, hexp:0.5, pexp:0.1, dexp:1, owned:[], ownedK:[], fav:[], watch:{}, liked:{}};
 // Score: a qualidade manda; a promoção é o sinal de oportunidade; duração e preço pesam pouco.
 const HOURS_REF = 20, PRICE_REF = 50, DISC_SAT = 60, DEAL_MIN = 0.8, DEAL_MAX = 1.2, LOW_BONUS = 1.1;
 const BUNDLE_RE = /bundle|pacote|conjunto|cole[cç][aã]o|collection|trilog|saga\b|deluxe|ultimate|complete|completa|definitive|definitiva|goty|premium|gold\b|edi[cç][aã]o (digital )?(especial|de luxo)/i;
@@ -249,17 +269,19 @@ const norm = s => (s||"").toLowerCase().replace(/[™®©]/g,"").normalize("NFD"
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clamp = (v,a,b) => Math.min(b,Math.max(a,v));
 const f1 = v => (Math.round(v*100)/100).toString().replace(".",",");
-const critName = g => g.src==="mc" ? "Metacritic" : g.src==="sm" ? "Metacritic (Steam)" : "OpenCritic";
+const EDITION_RE = /\b(edicao|edition|standard|padrao|digital|deluxe|ultimate|complete|completa|definitive|definitiva|goty|game of the year|remastered|remasterizado|xbox one|xbox series x s|windows|pc|bundle|pacote|anniversary|aniversario)\b/g;
+const coreTitle = s => norm(s).replace(EDITION_RE," ").replace(/\s+/g," ").trim();   // igual a core() de scripts/lib.mjs
+const critName = g => g.src==="mc" ? "Metacritic" : g.src==="sm" ? "Metacritic (Steam)" : g.src==="cdb" ? "CriticDB" : "OpenCritic";
 const isSeed = id => /^(seed|imp)/.test(id||"");
 const storeLink = g => isSeed(g.id) ? esc(g.title) : `<a href="https://www.xbox.com/pt-BR/games/store/-/${encodeURIComponent(g.id)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">${esc(g.title)}</a>`;
 
 let STATE = {items:SEED, source:"exemplo embutido", at:null, trackDays:0, sources:null};
-let PREFS = {...DEFAULTS, owned:[], fav:[], watch:{}, liked:{}};
+let PREFS = {...DEFAULTS, owned:[], ownedK:[], fav:[], watch:{}, liked:{}};
 let HEALTH = null;
 
 /* ---------- preferências ---------- */
 function loadPrefs(){
-  try{ const p = JSON.parse(localStorage.getItem(CFG.prefKey)||"null"); if(p) PREFS = {...DEFAULTS,...p, watch:{...(p.watch||{})}, liked:{...(p.liked||{})}}; }catch(e){}
+  try{ const p = JSON.parse(localStorage.getItem(CFG.prefKey)||"null"); if(p) PREFS = {...DEFAULTS,...p, owned:[...(p.owned||[])], ownedK:[...(p.ownedK||[])], watch:{...(p.watch||{})}, liked:{...(p.liked||{})}}; }catch(e){}
 }
 function savePrefs(){ try{localStorage.setItem(CFG.prefKey,JSON.stringify(PREFS))}catch(e){} }
 
@@ -296,17 +318,20 @@ function enrich(g){
   const critic = Number(g.critic)>0 ? Number(g.critic) : null;                    // nota da crítica, 0–100
   const sn = Number(g.sn)||0, sr = Number(g.sr);                                   // avaliações da Steam: total e % positivas
   const steam5 = sn>0 && isFinite(sr) ? (sr/20*sn + PRIOR_MEAN*PRIOR_N)/(sn+PRIOR_N) : null;
-  const comps = [["Usuários Xbox",bayes,W_XBOX]];
-  if(steam5!=null) comps.push(["Usuários Steam",steam5,W_STEAM]);
-  if(critic) comps.push([critName(g),critic/20,W_CRITIC]);
+  const adj = (v,b) => clamp(v+b,0,5);                                             // corrige o viés de cada fonte
+  const comps = [["Usuários Xbox",adj(bayes,BIAS.xbox),W_XBOX]];
+  if(steam5!=null) comps.push(["Usuários Steam",adj(steam5,BIAS.steam),W_STEAM]);
+  if(critic) comps.push([critName(g),adj(critic/20,BIAS.critic),W_CRITIC]);
   const wsum = comps.reduce((a,c)=>a+c[2],0);
   const blended = comps.reduce((a,c)=>a+c[1]*c[2],0) / wsum;                      // pesos renormalizados entre as fontes que existem
   const conf = Math.min(1, Math.log10(1+n+sn)/Math.log10(1+1000) + (critic?0.3:0));   // a crítica reforça jogos com poucas avaliações
   const title = g.title||"";
   const bundle = BUNDLE_RE.test(title);
-  const hoursKnown = Number(g.hours)>0;                                           // curada (c) ou derivada da Steam (s)
-  const hours = hoursKnown ? Number(g.hours) : clamp(ref/8, 2, bundle?30:60);
-  const he = Math.min(Math.round(hours*10)/10, HOURS_CAP) * (g.hc==="b" ? LOW_CONF_HOURS : 1);   // horas efetivas no ranking
+  const hasHours = Number(g.hours)>0;
+  const hoursKnown = hasHours && g.hsrc!=="p";                                    // curada (c) ou derivada da Steam (s); "p" é só estimativa por regressão
+  const hours = hasHours ? Number(g.hours) : clamp(ref/8, 2, bundle?30:60);
+  const hr = Math.round(hours*10)/10;
+  const he = g.hc==="p" ? Math.min(hr, PRIOR_HOURS_CAP) : Math.min(hr, HOURS_CAP) * (g.hc==="b" ? LOW_CONF_HOURS : 1);   // horas efetivas no ranking
   const endsAt = parseEnds(g.ends);
   const daysLeft = endsAt ? Math.ceil((endsAt-Date.now())/DAY) : null;
   const rel = g.released ? new Date(g.released) : null;
@@ -389,7 +414,8 @@ async function getJSON(url){
 }
 const DATA_BASE = "https://raw.githubusercontent.com/"+CFG.repo+"/data/";
 const DEALS_URLS = [
-  DATA_BASE+"deals.json",                                                  // branch de dados, atualizado pelo workflow
+  DATA_BASE+"deals.json",                                                  // branch de dados, atualizado pelo workflow (cache de 5 min)
+  "https://cdn.jsdelivr.net/gh/"+CFG.repo+"@data/deals.json",              // reserva: CDN (pode ter até 12 h de atraso)
   "./deals.json",
   "https://"+CFG.repo.split("/")[0]+".github.io/"+CFG.repo.split("/")[1]+"/deals.json"
 ];
@@ -519,7 +545,7 @@ const SORTS = {
   released:(a,b)=>(b.year||0)-(a.year||0),
   title:(a,b)=>a.title.localeCompare(b.title,"pt-BR")
 };
-const hoursNote = g => g.hsrc==="s" ? `Derivada do tempo mediano de jogo na Steam, calibrado com horas curadas${g.hc==="b"?" (confiança baixa: ajustada pela estimativa de preço)":" (erro típico ~1,5x)"}`
+const hoursNote = g => g.hsrc==="p" ? "Estimativa por regressão (preço, avaliações, ano e gênero): erro típico ~1,5x, teto de 40 h" : g.hsrc==="s" ? `Derivada do tempo mediano de jogo na Steam, calibrado com horas curadas${g.hc==="b"?" (confiança baixa: ajustada pela estimativa de preço)":" (erro típico ~1,5x)"}`
   : g.hoursKnown ? `Duração curada à mão${g.hc?" (confiança "+({a:"alta",m:"média",b:"baixa"}[g.hc]||g.hc)+")":""}` : "Estimada pelo preço cheio";
 function sparkline(g){
   if(!g.ph || g.ph.length<2) return "";
@@ -568,12 +594,12 @@ function othersHtml(g){
 function fixUrl(g){
   return `https://github.com/${CFG.repo}/issues/new?template=corrigir-dados.yml&title=${encodeURIComponent("Corrigir dados: "+g.title)}&jogo=${encodeURIComponent(g.title)}&id_xbox=${encodeURIComponent(g.id||"")}`;
 }
-const coverHtml = g => g.img ? `<img class="cover" loading="lazy" width="64" height="64" alt="" referrerpolicy="no-referrer" src="${CFG.imgBase}${esc(g.img)}?w=128&amp;h=128&amp;q=80" onerror="this.style.display='none'">` : "";
+const coverHtml = g => g.img ? `<img class="cover" loading="lazy" width="64" height="64" alt="" referrerpolicy="no-referrer" src="${CFG.imgBase}${esc(g.img)}?w=128&amp;h=128&amp;q=80">` : "";
 function actionsHtml(g, ctx){
   const liked = g.k in PREFS.liked;
-  return `<button data-own="${esc(g.id)}">${ctx.owned.has(g.id)?"Não tenho":"Já tenho"}</button>
-    <button data-watch="${esc(g.id)}">${ctx.watch[g.id]!=null?"★ Alvo "+fmt(ctx.watch[g.id]):"☆ Acompanhar"}</button>
-    <button data-like="${esc(g.k)}" title="Curti este jogo: a ordenação 'Para mim' usa as tags dele">${liked?"♥ Curti":"♡ Curti"}</button>`;
+  return `<button data-own="${esc(g.id)}" aria-pressed="${ctx.owned.has(g.id)}">${ctx.owned.has(g.id)?"Não tenho":"Já tenho"}</button>
+    <button data-watch="${esc(g.id)}" aria-pressed="${ctx.watch[g.id]!=null}">${ctx.watch[g.id]!=null?"★ Alvo "+fmt(ctx.watch[g.id]):"☆ Acompanhar"}</button>
+    <button data-like="${esc(g.k)}" aria-pressed="${liked}" title="Curti este jogo: a ordenação 'Para mim' usa as tags dele">${liked?"♥ Curti":"♡ Curti"}</button>`;
 }
 function tagsHtml(g, ctx){
   return `<span class="tier ${g.tier}" title="Faixa de compra (critérios fixos)">${TIER_LABEL[g.tier]}</span>
@@ -595,7 +621,7 @@ function tagsHtml(g, ctx){
         ${g.steamRef?`<span class="t w" title="O preço cheio na Steam é menor que no Xbox; o desconto usa ${fmt(g.msrp)}">preço cheio menor na Steam</span>`:""}
         ${g.daysLeft!=null&&g.daysLeft<=3?`<span class="t r">acaba em ${Math.max(g.daysLeft,0)} d</span>`:""}
         ${ctx.watch[g.id]!=null&&g.price<=ctx.watch[g.id]?'<span class="t g">no preço-alvo!</span>':""}
-        ${ctx.owned.has(g.id)?'<span class="t">você tem</span>':""}
+        ${ctx.isOwned(g)?'<span class="t">você tem</span>':""}
         ${ctx.likedN && g.sim!=null && g.sim>=0.25 && !(g.k in PREFS.liked)?`<span class="t k" title="Semelhança de tags com os jogos que você curtiu">parecido ${Math.round(g.sim*100)}%</span>`:""}
         ${g.k in PREFS.liked?'<span class="t k">♥ curtido</span>':""}`;
 }
@@ -635,7 +661,7 @@ function tableHtml(list, ctx){
     <td>${g.hsrc==="s"?"≈":g.hoursKnown?"":"~"}${g.hours} h</td>
     <td>${g.score}</td>
     <td>${actionsHtml(g,ctx)}</td></tr>`).join("");
-  return `<div class="tw"><table class="tb"><thead><tr><th>#</th><th>Jogo</th><th>Faixa</th><th>Preço</th><th>Desc.</th><th>Usuários</th><th>Crítica</th><th>Duração</th><th>Score</th><th>Ações</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="tw"><table class="tb"><caption class="sr-only">Ofertas ordenadas pelo critério escolhido</caption><thead><tr><th scope="col">#</th><th scope="col">Jogo</th><th scope="col">Faixa</th><th scope="col">Preço</th><th scope="col">Desc.</th><th scope="col">Usuários</th><th scope="col">Crítica</th><th scope="col">Duração</th><th scope="col">Score</th><th scope="col">Ações</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function render(){
   setStatus();
@@ -645,12 +671,12 @@ function render(){
         pmax=+$("pmax").value, dmin=+$("dmin").value, rmin=+$("rmin").value,
         nobundle=$("nobundle").checked, low=$("lowonly").checked, nosteam=$("nosteam").checked, coop=$("coop").checked,
         ungroup=$("ungroup").checked, showown=$("showown").checked, watchonly=$("watchonly").checked;
-  const owned = new Set(PREFS.owned), watch = PREFS.watch, myPlan = PREFS.gp, likedN = Object.keys(PREFS.liked).length;
+  const owned = new Set(PREFS.owned), ownedK = new Set(PREFS.ownedK), isOwned = g => owned.has(g.id) || ownedK.has(g.k), watch = PREFS.watch, myPlan = PREFS.gp, likedN = Object.keys(PREFS.liked).length;
   let sort = $("sort").value, sortNote = "";
   if(sort==="forme" && !likedN){ sort = "score"; sortNote = " · marque jogos com ♡ Curti para usar 'Para mim'"; }
   $("pv").textContent = fmt(pmax); $("dv").textContent = dmin+"%"; $("rv").textContent = rmin;
   $("qv").textContent = PREFS.qexp; $("hv").textContent = PREFS.hexp; $("pxv").textContent = PREFS.pexp; $("dxv").textContent = PREFS.dexp;
-  $("ownn").textContent = owned.size; $("watchn").textContent = Object.keys(watch).length; $("likedn").textContent = likedN;
+  $("ownn").textContent = owned.size + ownedK.size; $("watchn").textContent = Object.keys(watch).length; $("likedn").textContent = likedN;
   $("fav").textContent = PREFS.fav.includes(genre) && genre ? "★" : "☆";
   const durOk = h => !dur || (dur==="short"?h<=10:dur==="mid"?(h>10&&h<=30):h>30);
   const tierOk = t => !tiermin || TIERS.indexOf(t)>=TIERS.indexOf(tiermin);
@@ -661,14 +687,14 @@ function render(){
     !(coop&&!g.co) && durOk(g.hours) && !(watchonly&&watch[g.id]==null) &&
     (!plat || !g.platforms || !g.platforms.length || g.platforms.includes(plat)) &&
     (!endsin || (g.daysLeft!=null && g.daysLeft<=endsin)) &&
-    (showown || !owned.has(g.id))
+    (showown || !isOwned(g))
   );
   ALL.forEach(g=>{ g.others = null; });
   if(!ungroup) list = groupEditions(list);
   list.sort(SORTS[sort]);
   VISIBLE_POOL = list;
   $("hint").textContent = list.length+(ungroup?" edições":kind==="packs"?" pacotes":" jogos")+" de "+ALL.length+sortNote;
-  const shown = list.slice(0,LIMIT), ctx = {owned, watch, likedN};
+  const shown = list.slice(0,LIMIT), ctx = {owned, isOwned, watch, likedN};
   const more = list.length>shown.length ? `<div class="empty"><button id="moreBtn" style="width:auto">Mostrar mais (${shown.length} de ${list.length})</button></div>` : "";
   $("list").innerHTML = !list.length ? '<div class="empty">Nenhum jogo com esses filtros.</div>'
     : ($("view").value==="table" ? tableHtml(shown,ctx) : shown.map(g=>cardHtml(g,ctx)).join("")) + more;
@@ -744,6 +770,18 @@ function toggleLike(k){
   }
   savePrefs(); render();
 }
+/** Lê uma lista colada (um título por linha) e marca como "tenho" pelo título-base, valendo para qualquer edição e para jogos que entrarem em promoção depois. */
+function importOwned(text){
+  const lines = String(text||"").split(/\r?\n/).map(l=>l.split("\t")[0]
+    .replace(/^\s*\d+\s*[.)\-:]\s+/,"").replace(/\[[^\]]*\]/g,"").replace(/\((xbox|windows|pc|steam)[^)]*\)/gi,"").replace(/^["']|["']$/g,"").trim()).filter(l=>norm(l).length>=2);
+  const keys = [...new Set(lines.map(coreTitle).filter(Boolean))];
+  const have = new Set(ALL.map(g=>g.k)), titleOf = new Map(ALL.map(g=>[norm(g.title),g.k]));
+  const found = [], missing = [];
+  keys.forEach((k,i)=>{ const hit = have.has(k) ? k : titleOf.get(norm(lines[i]||"")); (hit ? found : missing).push(hit || lines.find(l=>coreTitle(l)===k) || k); });
+  PREFS.ownedK = [...new Set([...PREFS.ownedK, ...keys, ...found])];
+  savePrefs();
+  return {total:keys.length, found:found.length, missing};
+}
 function exportWatch(){
   const arr = Object.entries(PREFS.watch).map(([id,target])=>{ const g = ALL.find(x=>x.id===id); return {id, title:g?g.title:"", target}; });
   if(!arr.length) return alert("Sua lista de desejos está vazia. Use \"☆ Acompanhar\" nos cards.");
@@ -762,10 +800,18 @@ $("fav").onclick = ()=>{
   PREFS.fav = PREFS.fav.includes(g) ? PREFS.fav.filter(x=>x!==g) : [...PREFS.fav,g];
   savePrefs(); render();
 };
-$("reset").onclick = ()=>{ PREFS = {...DEFAULTS, owned:PREFS.owned, watch:PREFS.watch, liked:PREFS.liked, fav:[]}; savePrefs(); applyPreset(""); $("preset").value=""; };
+$("reset").onclick = ()=>{ PREFS = {...DEFAULTS, owned:PREFS.owned, ownedK:PREFS.ownedK, watch:PREFS.watch, liked:PREFS.liked, fav:[]}; savePrefs(); applyPreset(""); $("preset").value=""; };
 $("clearliked").onclick = ()=>{ PREFS.liked = {}; savePrefs(); render(); };
 $("mkbudget").onclick = showBudget;
 $("expwatch").onclick = exportWatch;
+$("pastebtn").onclick = ()=>{ const b=$("pastebox"); b.hidden = !b.hidden; $("pastebtn").setAttribute("aria-expanded", String(!b.hidden)); if(!b.hidden) $("pastetext").focus(); };
+$("pastecancel").onclick = ()=>{ $("pastebox").hidden = true; $("pastebtn").setAttribute("aria-expanded","false"); };
+$("pasteok").onclick = ()=>{
+  const r = importOwned($("pastetext").value);
+  $("pasteout").textContent = r.total ? `${r.total} título(s) lido(s): ${r.found} estão em promoção agora e foram ocultados; os outros ${r.total-r.found} ficam marcados e somem quando entrarem em promoção.${r.missing.length?" Não estão nas ofertas hoje: "+r.missing.slice(0,8).join("; ")+(r.missing.length>8?"…":""):""}` : "Nenhum título encontrado no texto.";
+  render();
+};
+$("pasteclear").onclick = ()=>{ PREFS.ownedK = []; savePrefs(); $("pasteout").textContent = "Lista colada esquecida."; render(); };
 $("copylink").onclick = async ()=>{
   writeHash();
   try{ await navigator.clipboard.writeText(location.href); $("hint").textContent = "Link copiado."; }
@@ -797,10 +843,11 @@ $("file").onchange = async e=>{
   }catch(err){ alert("JSON inválido: "+err.message); }
   e.target.value = "";
 };
+document.addEventListener("error", e=>{ if(e.target && e.target.classList && e.target.classList.contains("cover")) e.target.style.display = "none"; }, true);   // capa que falhou some (sem handler inline, por causa da CSP)
 window.addEventListener("online",()=>syncLive(false));
 window.addEventListener("offline",setStatus);
 window.addEventListener("hashchange",()=>{ if(readHash()) { LIMIT=120; render(); } });
-window.XO = {knapsack, makeBudget, groupEditions, enrich, norm, all:()=>ALL, tierOf:tierOfG, refPrice:refPriceOf, simOf, buildProfile, waitVerdict};   // usado pelos testes
+window.XO = {coreTitle, importOwned, knapsack, makeBudget, groupEditions, enrich, norm, all:()=>ALL, tierOf:tierOfG, refPrice:refPriceOf, simOf, buildProfile, waitVerdict};   // usado pelos testes
 
 /* ---------- início ---------- */
 if(window.matchMedia && matchMedia("(max-width:700px)").matches) $("filters").open = false;   // celular: começa com os filtros recolhidos

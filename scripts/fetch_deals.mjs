@@ -1,7 +1,9 @@
 // Coleta as promoções do Xbox (mercado BR), cruza com as bases em data/ e grava deals.json.
 // Também mantém history.json (série de preços). Roda no servidor (Node 18+): sem CORS.
 import { readFile, writeFile } from "node:fs/promises";
-import { core, lookupHours, lookupCritic, pushSeries, pricePercentile, isPack, doubtfulSteamMatch } from "./lib.mjs";
+import { core, lookupHours, lookupCritic, pushSeries, pricePercentile, doubtfulSteamMatch } from "./lib.mjs";
+import { parseBrowsePage, parseSigls } from "./parsers.mjs";
+import { trainHoursPrior } from "./hours_prior.mjs";
 
 const MARKET = "BR", LOCALE = "pt-BR", MAX_PAGES = 600, MAX_SERIES = 60;
 const URL_ = `https://emerald.xboxservices.com/xboxcomfd/browse?locale=${LOCALE}`;
@@ -10,16 +12,6 @@ const filters = Buffer.from(JSON.stringify({
   orderby: { id: "orderby", choices: [{ id: "DiscountPercentage desc" }] },
 })).toString("base64");
 
-// Planos de assinatura (IDs resolvidos pelo catálogo da loja). Ids desconhecidos viram "x".
-const PASS = {
-  CFQ7TTC0KHS0: "ult",  // Game Pass Ultimate
-  CFQ7TTC0P85B: "prem", // Game Pass Premium
-  CFQ7TTC0K5DJ: "ess",  // Game Pass Essential
-  CFQ7TTC0K6L8: "con",  // Game Pass para Console
-  CFQ7TTC0KGQ8: "pc",   // PC Game Pass
-  CFQ7TTC0K5DH: "ea",   // EA Play
-  CFQ7TTC0QH5H: "ubi",  // Ubisoft+ Premium
-};
 const LEAVING_SIGL = "393f05bf-e596-4ef6-9487-6d4fa0eab987"; // "Saindo de cena em breve" (catálogo público do Game Pass)
 
 async function post(body, tries = 3) {
@@ -50,37 +42,10 @@ for (let page = 0; page < MAX_PAGES; page++) {
     Filters: filters, ReturnFilters: false, ChannelKeyToBeUsedInResponse: "BROWSE",
     ...(ct ? { ChannelKey: "BROWSE", EncodedCT: ct } : {}),
   });
-  const ch = res.channels?.BROWSE;
-  if (!ch?.products?.length) break;
-  let reachedEnd = false;
-  for (const s of Object.values(res.productSummaries || {})) {
-    const p = s.specificPrices?.purchaseable?.[0];
-    if (!p || !(p.discountPercentage > 0)) reachedEnd = true;
-    if (!s.productId || !p || !(p.listPrice > 0) || !(p.msrp > p.listPrice)) continue; // só descontos reais, pagos
-    if (s.productKind && s.productKind !== "Game") continue;
-    const gp = [...new Set((s.includedWithPassesProductIds || []).map(id => PASS[id] || "x"))].sort();
-    const g = {
-      id: s.productId,
-      k: core(s.title),
-      title: s.title,
-      price: p.listPrice,
-      msrp: p.msrp,
-      rating: s.averageRating || 0,
-      ratings: s.ratingCount || 0,
-      genre: (s.categories || [])[0] || "Outros",
-      publisher: s.publisherName || "",
-      released: (s.releaseDate || "").slice(0, 10) || null,
-      platforms: (s.availableOn || []).filter(x => x !== "XCloud" && x !== "Handheld"),
-      ends: /^\d{2}\/\d{2}\/9998/.test(p.endDateUtc || "") ? null : p.endDateUtc || null,
-    };
-    if (gp.length) g.gp = gp;
-    if (isPack(s.title)) g.pack = 1;
-    const box = s.images?.boxArt?.url;                      // capa quadrada; só para jogos com 100+ avaliações (limita o tamanho do arquivo)
-    if (box && (s.ratingCount || 0) >= 100) g.img = box.replace("https://store-images.s-microsoft.com/image/", "");
-    items.set(s.productId, g);
-  }
-  if (reachedEnd || !ch.encodedCT || !JSON.parse(Buffer.from(ch.encodedCT, "base64").toString()).HasMore) break;
-  ct = ch.encodedCT;
+  const pg = parseBrowsePage(res);
+  for (const g of pg.items) items.set(g.id, g);
+  if (!pg.ct || pg.reachedEnd || !pg.hasMore) break;
+  ct = pg.ct;
 }
 
 // ---------- 2. verificações de saúde ----------
@@ -94,7 +59,7 @@ if (prev?.items?.length && items.size < prev.items.length * 0.5) {
 let leaving = new Set();
 try {
   const r = await fetch(`https://catalog.gamepass.com/sigls/v2?id=${LEAVING_SIGL}&language=${LOCALE}&market=${MARKET}`, { signal: AbortSignal.timeout(20000) });
-  if (r.ok) leaving = new Set((await r.json()).map(x => x.id).filter(Boolean));
+  if (r.ok) leaving = parseSigls(await r.json());
 } catch (e) { console.log("Game Pass (saindo em breve) indisponível:", e.message); }
 for (const g of items.values()) if (leaving.has(g.id)) g.gpl = 1;
 console.log(`Game Pass: ${[...items.values()].filter(g => g.gp).length} jogos incluídos, ${[...items.values()].filter(g => g.gpl).length} saindo em breve`);
@@ -177,7 +142,14 @@ for (const g of items.values()) {
   if (h < byPrice / 3) { h = Math.sqrt(h * byPrice); g.hc = "b"; nGuarded++; }
   g.hours = Math.round(h * 2) / 2; g.hsrc = "s"; nSteamHours++;
 }
-console.log(`Steam: ${[...items.values()].filter(g => g.sid).length} casados · horas pela Steam: ${nSteamHours}, ${nGuarded} com trava (fator 1 jogador ${kSingle ? kSingle.k.toFixed(2) + "/n=" + kSingle.n : "n/d"}, online ${kMulti ? kMulti.k.toFixed(2) + "/n=" + kMulti.n : "n/d"})`);
+// Prior de duração (regressão) para quem ficou sem dado: marcado hsrc "p" (estimativa, confiança "p").
+const predict = trainHoursPrior([...items.values()]);
+let nPrior = 0;
+if (predict) for (const g of items.values()) {
+  if (g.hours > 0 || g.pack) continue;
+  g.hours = predict(g); g.hsrc = "p"; g.hc = "p"; nPrior++;
+}
+console.log(`Steam: ${[...items.values()].filter(g => g.sid).length} casados · horas pela Steam: ${nSteamHours}, ${nGuarded} com trava · prior de duração: ${nPrior} (fator 1 jogador ${kSingle ? kSingle.k.toFixed(2) + "/n=" + kSingle.n : "n/d"}, online ${kMulti ? kMulti.k.toFixed(2) + "/n=" + kMulti.n : "n/d"})`);
 
 // ---------- 7. saída ----------
 const out = {
@@ -201,10 +173,10 @@ const health = {
     steamMatched: all.filter(g => g.sid).length, steamDoubtful: doubtful.length,
     criticOpenCritic: all.filter(g => g.src === "oc").length, criticMetacritic: all.filter(g => g.src === "mc").length, criticSteamMeta: all.filter(g => g.src === "sm").length,
     hoursCurated: all.filter(g => g.hsrc === "c").length, hoursSteam: all.filter(g => g.hsrc === "s").length,
-    hoursEstimated: all.filter(g => !g.hours).length, withTags: all.filter(g => g.tags).length, withImage: all.filter(g => g.img).length,
+    hoursPrior: all.filter(g => g.hsrc === "p").length, hoursEstimated: all.filter(g => !g.hours).length, withTags: all.filter(g => g.tags).length, withImage: all.filter(g => g.img).length,
     priceHistoryDays: day,
   },
-  coverage: { steam: pct(all.filter(g => g.sid).length), critic: pct(all.filter(g => g.critic).length), hoursKnown: pct(all.filter(g => g.hours).length) },
+  coverage: { steam: pct(all.filter(g => g.sid).length), critic: pct(all.filter(g => g.critic).length), hoursKnown: pct(all.filter(g => g.hsrc === "c" || g.hsrc === "s").length) },
   ageHours: { steam: hoursAge(steamDb.updated), critics: hoursAge(criticsFile.generatedAt) },
   doubtfulSteam: doubtful.slice(0, 40),
   warnings: [],

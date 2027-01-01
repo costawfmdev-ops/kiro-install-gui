@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: update-deals
@@ -44,10 +45,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 25
         env:
-          BUDGET: "150"
+          BUDGET: "200"
           TAGS_BUDGET: "100"
           REL_BUDGET: "100"
-          MIN_RATINGS: "100"
+          MIN_RATINGS: "30"
         run: node scripts/fetch_steam.mjs
 
       - name: Coletar ofertas
@@ -60,6 +61,7 @@ jobs:
       - name: Avisos da lista de desejos (Telegram, opcional)
         continue-on-error: true
         env:
+          GH_TOKEN: ${{ github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node scripts/notify.mjs
@@ -88,3 +90,9 @@ jobs:
           for f in feed.xml deals.json health.json; do
             curl -fsS -m 30 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@data/$f" >/dev/null && echo "purge $f ok" || echo "purge $f falhou"
           done
+
+      - name: Abrir issue se a coleta falhou duas vezes seguidas
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/report_failure.mjs --label coleta-falhou --title "Coleta de ofertas falhando" --after-previous-failure --workflow update-deals.yml
