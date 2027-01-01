@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6bYeCopCXQ2XiRdYussBTqiJuPz7gsIseXakrlcDs8E='; style-src 'unsafe-inline'; img-src https://store-images.s-microsoft.com; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://costawfmdev-ops.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-69laAiTS7Zvx2PCyMb2RnfuUgL+YM7RjbmAsmSXSK7Q='; style-src 'unsafe-inline'; img-src https://store-images.s-microsoft.com; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://costawfmdev-ops.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Ofertas Xbox · bons jogos em promoção</title>
 <style>
@@ -190,8 +190,8 @@ a{color:var(--ac2)}
     </select></label>
   <label>Rigor com a nota: <span id="qv"></span><input type="range" id="qexp" min="1" max="4" step="0.5" value="3"></label>
   <label>Peso da duração: <span id="hv"></span><input type="range" id="hexp" min="0" max="1.5" step="0.25" value="0.5"></label>
-  <label>Peso do preço: <span id="pxv"></span><input type="range" id="pexp" min="0" max="1" step="0.05" value="0.1"></label>
-  <label>Peso da promoção: <span id="dxv"></span><input type="range" id="dexp" min="0" max="2" step="0.25" value="1"></label>
+  <label>Peso do preço (0 = ignorar): <span id="pxv"></span><input type="range" id="pexp" min="0" max="1" step="0.05" value="0"></label>
+  <label>Peso da promoção (0 = ignorar): <span id="dxv"></span><input type="range" id="dexp" min="0" max="2" step="0.25" value="0"></label>
   <label class="chk"><input type="checkbox" id="nobundle"> Ocultar edições especiais (deluxe, gold…)</label>
   <label class="chk"><input type="checkbox" id="lowonly"> Só mínimo histórico</label>
   <label class="chk"><input type="checkbox" id="nosteam"> Ocultar se a Steam está &gt;10% mais barata</label>
@@ -239,7 +239,7 @@ a{color:var(--ac2)}
   <p><b>Horas:</b> (1) duração curada à mão (<code>data/hours.json</code>): campanha principal para jogos lineares, ponto médio entre "só a história" e "história + extras" para mundos abertos e RPGs, tempo típico para jogos online; pacotes somam os jogos. Cada valor tem confiança alta, média ou baixa, e não são medições do HowLongToBeat. (2) Senão, a <b>mediana de tempo de jogo na Steam</b> (via SteamSpy) multiplicada por um fator calibrado contra as horas curadas, com fatores separados para jogos de um jogador e jogos online (limitados a 40 h); marcada com "≈". Se ficar abaixo de 1/3 da estimativa pelo preço (comum em jogos de outro launcher), usa a média geométrica das duas e marca confiança baixa. (3) Senão, uma estimativa por regressão (preço cheio, número de avaliações, ano e gênero, treinada nos jogos de duração conhecida; teto de 40 h), marcada com "~" e sem o desconto de 40%, porque o teto já é menor. Ela erra ×1,55 na mediana, contra ×1,65 de "preço ÷ 8": um ganho pequeno. (4) Pacotes sem dado usam preço cheio ÷ R$ 8.</p>
   <p><b>Crítica:</b> a nota é a <b>média dos críticos do OpenCritic</b> (0–100), lida da página pública de cada jogo; o número de críticos vira o peso (média de menos de 10 críticos conta menos). Para os jogos que o OpenCritic não tem ou que não conseguimos casar, usamos a <b>Wikipédia</b> (Metacritic e "% de críticos que recomendam", convertida em nota com a relação medida nos nossos dados: nota ≈ 54 + 0,34 × %) e o <b>Metascore que a Steam mostra</b>. Cada fonte é corrigida pelo viés medido contra o OpenCritic (menos de 1 ponto), e quando há mais de uma, o card mostra "Média de críticas". O jogo certo é escolhido pelo nome e pelo ano de lançamento; reedições não são ligadas ao original. <b>Steam:</b> associação pelo nome (busca da loja da Steam) para jogos com 30+ avaliações no Xbox que não são pacotes. Uma reedição (remaster, remake) nunca é associada ao original mais antigo. A cópia da Steam é só para PC, então "mais barato na Steam/no Xbox" (margem de 10%) é informativo.</p>
   <p><b>Game Pass:</b> os planos vêm dos dados da loja (Ultimate, Premium, Essential, Console, PC, EA Play, Ubisoft+). Escolha sua assinatura em "Minha assinatura" para ocultar o que já está incluída nela. "Sai do Game Pass em breve" vem da lista pública do catálogo.</p>
-  <p><b>Compre agora:</b> a tela inicial mostra só o que vale comprar hoje: jogos (não pacotes) que você não tem, na edição mais barata, ordenados pelo score (ou por "Para mim", se você curtiu jogos). Cada jogo tem um veredito: <b>Comprar agora</b> (faixa imperdível ou muito boa, com pelo menos 2 fontes de nota), <b>Vale esperar</b> (só depois de 14 dias de histórico, quando o jogo já esteve 10%+ mais barato ou este preço está entre os 40% mais altos do período), <b>Está no Game Pass</b>, <b>Considerar</b>, <b>Evitar</b> e <b>Poucos dados</b>. A linha de motivo resume nota, fontes, desconto, momento e duração. A <b>confiança</b> é alta com 3 ou mais fontes e confiança numérica 0,8+, e baixa com uma fonte só. Quando mais da metade das ofertas termina no mesmo dia, isso aparece como um aviso do evento, e não como urgência de cada jogo. "Novo" e "caiu de R$" comparam com a sua visita anterior (neste navegador). As respostas de "Meu perfil" (assinatura, preço máximo, duração, gêneros) só afetam esta tela e o score por gênero. Os botões 👍/👎 ("compraria") e "valeu a pena" (nos jogos que você tem) ficam no navegador; "Exportar avaliações" gera um <code>labels.json</code> para medir o ranking (veja <code>docs/xbox-ofertas.md</code>). <b>Todas as ofertas</b> mostra a lista completa com filtros; jogos com "poucos dados" ficam ocultos, a não ser que você marque a opção ou busque pelo título.</p>
+  <p><b>Compre agora:</b> o objetivo é comprar <b>bons jogos</b> aproveitando a promoção, e não economizar. Por isso a faixa (Imperdível, Muito bom, Bom…) depende só da nota combinada e da confiança, e preço e desconto ficam fora do score por padrão (os controles "Peso do preço" e "Peso da promoção" continuam, em 0). A promoção é pré-requisito (10% ou mais para entrar em "Compre agora") e aparece como selo: "boa oferta" (40%+) ou "desconto pequeno" (menos de 20%). A tela inicial mostra jogos (não pacotes) que você não tem, na edição mais barata, ordenados pelo score (ou por "Para mim", se você curtiu jogos). Vereditos: <b>Comprar agora</b> (faixa imperdível ou muito boa, com pelo menos 2 fontes de nota), <b>Está no Game Pass</b>, <b>Considerar</b>, <b>Evitar</b> e <b>Poucos dados</b>. "Já esteve a R$ X" (depois de 14 dias de histórico) é só um aviso e não tira o jogo da lista. Sinais que só informam: <b>Steam recente</b> (avaliações dos últimos 30 dias contra a média histórica, com 50+ avaliações), <b>crítica e público divergem</b> (diferença de 0,7★ ou mais), <b>português do Brasil</b> (legendado ou dublado, pela Steam), <b>compras no jogo</b> e <b>acesso antecipado</b>. A <b>confiança</b> é alta com 3 ou mais fontes e índice 0,8+, e baixa com uma fonte só. Quando mais da metade das ofertas termina no mesmo dia, isso aparece como um aviso do evento. "Novo" e "caiu de R$" comparam com a sua visita anterior (neste navegador). "Meu perfil" (assinatura, preço máximo, duração, gêneros, só português) afeta esta tela. Os botões 👍/👎 e "valeu a pena" ficam no navegador; "Exportar avaliações" gera um <code>labels.json</code> para medir o ranking (veja <code>docs/xbox-ofertas.md</code>). <b>Todas as ofertas</b> mostra a lista completa com filtros; jogos com "poucos dados" ficam ocultos, a não ser que você marque a opção ou busque pelo título.</p>
   <p><b>Histórico de preços e "vale esperar?":</b> a cada atualização registramos a série de preços de cada jogo. O selo "mínimo histórico", o percentil e o veredito só aparecem depois de 14 dias de coleta. Dias sem promoção contam como preço cheio. O veredito diz se este é o menor preço já visto, ou a que preço o jogo já esteve, e quantas promoções vimos. Se o preço cheio subiu desde que o jogo foi visto pela primeira vez, o card mostra "preço cheio subiu".</p>
   <p><b>Pacotes e edições:</b> pacotes com vários jogos ficam numa lista própria ("Mostrar: Pacotes"), com o score calculado só entre pacotes, porque a nota deles é aproximada. Por padrão cada jogo aparece uma vez, na edição mais barata, com a lista das outras. <b>Modo orçamento:</b> escolhe, entre os jogos visíveis, a combinação que cabe no valor informado (e no máximo de jogos) com mais "horas de qualidade" (qualidade × confiança × horas efetivas).</p>
   <p><b>Para mim:</b> marque jogos com ♥ e a ordenação "Para mim" combina 45% do score com 55% da semelhança entre as tags da Steam (mundo aberto, soulslike, co-op…) e as dos jogos que você curtiu. Jogos sem tags ficam com semelhança neutra. <b>Visual:</b> cartões com capa ou tabela compacta; as capas vêm da loja do Xbox e só carregam online.</p>
@@ -256,9 +256,9 @@ const PRIOR_MEAN = 3.5, PRIOR_N = 50, MIN_PRICE = 5, FAV_BOOST = 1.3, LOW_AFTER_
 // Pesos e correção de viés calibrados com os jogos que têm as três fontes (ver docs/xbox-ofertas.md).
 const W_XBOX = 0.35, W_STEAM = 0.40, W_CRITIC = 0.25, BIAS = {xbox:0.04, steam:-0.17, critic:0.12};
 const HOURS_CAP = 60, PRIOR_HOURS_CAP = 40, LOW_CONF_HOURS = 0.6;
-const DEFAULTS = {gp:"no", qexp:3, hexp:0.5, pexp:0.1, dexp:1, owned:[], ownedK:[], fav:[], watch:{}, liked:{},
-  mode:"picks", profile:{done:false}, maxPrice:0, durPref:"", labels:{}, worth:{}, base:null, cur:null};
-const NEW_WINDOW = 6*36e5, BASE_MAX_AGE = 30*864e5, PICKS_MAX = 12;
+const DEFAULTS = {gp:"no", qexp:3, hexp:0.5, pexp:0, dexp:0, owned:[], ownedK:[], fav:[], watch:{}, liked:{},
+  mode:"picks", profile:{done:false}, maxPrice:0, durPref:"", ptOnly:false, labels:{}, worth:{}, base:null, cur:null};
+const NEW_WINDOW = 6*36e5, BASE_MAX_AGE = 30*864e5, PICKS_MAX = 12, MIN_DISC_PICK = 10;   // promoção é pré-requisito (10%+), não pontuação
 // Score: a qualidade manda; a promoção é o sinal de oportunidade; duração e preço pesam pouco.
 const HOURS_REF = 20, PRICE_REF = 50, DISC_SAT = 60, DEAL_MIN = 0.8, DEAL_MAX = 1.2, LOW_BONUS = 1.1;
 const BUNDLE_RE = /bundle|pacote|conjunto|cole[cç][aã]o|collection|trilog|saga\b|deluxe|ultimate|complete|completa|definitive|definitiva|goty|premium|gold\b|edi[cç][aã]o (digital )?(especial|de luxo)/i;
@@ -330,12 +330,12 @@ function refPriceOf(g, price, now){
   if(g.sm && g.sm>price) c.push(Number(g.sm));
   return Math.min(...c.filter(v=>v>=price));
 }
-/** Faixa de compra com critérios absolutos (não depende do resto da lista). */
+/** Faixa de compra com critérios absolutos (não depende do resto da lista). Só qualidade e confiança: o desconto não entra. */
 function tierOfG(g){
   if(g.conf<0.4) return "poucos-dados";
-  if(g.blended>=4.5 && g.conf>=0.8 && g.disc>=50) return "imperdivel";
-  if(g.blended>=4.3 && g.disc>=40) return "muito-bom";
-  if(g.blended>=4.0 && g.disc>=30) return "bom";
+  if(g.blended>=4.5 && g.conf>=0.8) return "imperdivel";
+  if(g.blended>=4.3) return "muito-bom";
+  if(g.blended>=4.0) return "bom";
   if(g.blended>=3.5) return "regular";
   return "fraco";
 }
@@ -357,6 +357,8 @@ function enrich(g){
   const wsum = comps.reduce((a,c)=>a+c[2],0);
   const blended = comps.reduce((a,c)=>a+c[1]*c[2],0) / wsum;                      // pesos renormalizados entre as fontes que existem
   const conf = Math.min(1, Math.log10(1+n+sn)/Math.log10(1+1000) + (critic?0.3*cw:0));   // a crítica reforça jogos com poucas avaliações
+  const dv = steam5!=null && critic ? adj(critic/20,BIAS.critic) - adj(steam5,BIAS.steam) : 0;          // crítica x público (em ★, já sem o viés de cada fonte)
+  const rr = g.rr!=null && Number(g.rn)>=50 ? Number(g.rr) : null;                                            // % positivas da Steam nos últimos 30 dias (50+ avaliações)
   const nsrc = comps.length, confLevel = nsrc>=3 && conf>=0.8 ? "alta" : (nsrc<=1 || conf<0.5) ? "baixa" : "média";
   const title = g.title||"";
   const bundle = BUNDLE_RE.test(title);
@@ -373,7 +375,8 @@ function enrich(g){
   if(g.low!=null) atLow = price<=Number(g.low)+0.005;                     // histórico explícito (exemplo/importado)
   else if(STATE.trackDays>=LOW_AFTER_DAYS && g.id && !isSeed(g.id)) atLow = true;   // sem "low" = menor preço já visto
   const gp = Array.isArray(g.gp) ? g.gp : (g.gamepass ? ["x"] : []);
-  const out = {...g, k:g.k||norm(title), price, msrp:ref, bayes, steam5, blended, critic, conf, nsrc, confLevel, comps, wsum, bundle, pack:!!g.pack,
+  const out = {...g, k:g.k||norm(title), price, msrp:ref, bayes, steam5, blended, critic, conf, nsrc, confLevel, div:Math.abs(dv)>=0.7?dv:null, rdelta:rr!=null&&isFinite(sr)?rr-sr:null,
+    pt:g.pt==null?null:Number(g.pt), iap:!!g.iap, ea:!!g.ea||/game preview|acesso antecipado|early access/i.test(title), comps, wsum, bundle, pack:!!g.pack,
     hours:Math.round(hours*10)/10, he, hoursKnown, gp, tags:Array.isArray(g.tags)?g.tags:[],
     disc: ref>0 ? Math.max(0,Math.round((1-price/ref)*100)) : 0,
     inflated: !!(g.msrp0 && g.msrp0<msrpNow*0.87), steamRef: ref < refX-0.005 && ref < msrpNow*0.87, msrpNow,
@@ -634,16 +637,30 @@ function waitVerdict(g){
   return `${v} Promoções vistas: ${episodes} em ${STATE.trackDays} dias.`;
 }
 /* ---------- veredito ---------- */
-const VERDICT = {comprar:["Comprar agora","v"], esperar:["Vale esperar","w"], gamepass:["Está no Game Pass","k"], "no-plano":["Já na sua assinatura","k"], considerar:["Considerar",""], evitar:["Evitar","r"], poucos:["Poucos dados",""]};
+const VERDICT = {comprar:["Comprar agora","v"], gamepass:["Está no Game Pass","k"], "no-plano":["Já na sua assinatura","k"], considerar:["Considerar",""], evitar:["Evitar","r"], poucos:["Poucos dados",""]};
 const tierGE = (g,t) => TIERS.indexOf(g.tier)>=TIERS.indexOf(t);
 function verdictOf(g){
   if(g.tier==="poucos-dados") return "poucos";
   if(PREFS.gp!=="no" && g.gp.includes(PREFS.gp)) return "no-plano";
   if(PREFS.gp==="no" && g.gp.length && tierGE(g,"bom")) return "gamepass";
-  if((STATE.trackDays||0)>=LOW_AFTER_DAYS && tierGE(g,"bom") && !g.atLow && ((g.low!=null && g.low<g.price*0.9) || (g.pp!=null && g.pp<40))) return "esperar";
   if((g.tier==="imperdivel" || g.tier==="muito-bom") && g.confLevel!=="baixa") return "comprar";   // com uma fonte só, nunca
   return g.tier==="fraco" ? "evitar" : "considerar";
 }
+/** Sinais de qualidade atual e de adequação. Só informam; não mudam o score. */
+function cautionsOf(g){
+  const o = [];
+  if(g.rdelta!=null && g.rdelta<=-10) o.push(["Steam recente "+Math.round(g.rr)+"% ("+Math.round(g.rdelta)+" pts)","w","Avaliações dos últimos 30 dias na Steam bem abaixo da média histórica: pode ser um patch ou port ruim"]);
+  else if(g.rdelta!=null && g.rdelta>=8) o.push(["Steam recente em alta","g","Avaliações dos últimos 30 dias na Steam acima da média histórica"]);
+  if(g.div!=null) o.push([g.div>0?"crítica acima do público":"público acima da crítica","w","Crítica "+g.critic+" e Steam "+g.sr+"%: as fontes discordam, a nota combinada esconde isso"]);
+  if(g.pt===2) o.push(["PT-BR dublado","g","Português do Brasil com áudio (dado da Steam)"]);
+  else if(g.pt===1) o.push(["PT-BR legendado","g","Legendas em português do Brasil (dado da Steam)"]);
+  else if(g.pt===0) o.push(["sem português","w","Não há português do Brasil na versão da Steam"]);
+  if(g.iap) o.push(["compras no jogo","w","A Steam indica compras dentro do jogo"]);
+  if(g.ea) o.push(["acesso antecipado","w","Jogo ainda em desenvolvimento"]);
+  return o;
+}
+const cautionTags = g => cautionsOf(g).map(([t,c,h])=>`<span class="t ${c}" title="${esc(h)}">${esc(t)}</span>`).join("");
+const dealTag = g => g.disc>=40 ? '<span class="t g" title="Desconto de 40% ou mais. Não afeta o ranking">boa oferta</span>' : g.disc<20 ? '<span class="t" title="Desconto pequeno. Não afeta o ranking">desconto pequeno</span>' : "";
 /** Uma linha com o motivo do veredito: nota e fontes, desconto, momento e duração. */
 function reasonOf(g, inPicks){
   const src = g.comps.map(c=>c[0].replace("Usuários ","")).join(", ");
@@ -651,7 +668,7 @@ function reasonOf(g, inPicks){
   if(g.disc) parts.push(`-${g.disc}%`);
   if(g.atLow && (STATE.trackDays||0)>=LOW_AFTER_DAYS) parts.push("menor preço visto");
   else if(g.pp!=null && g.pp>=90) parts.push("preço na melhor faixa");
-  else if(g.low!=null && g.low<g.price*0.9 && (STATE.trackDays||0)>=LOW_AFTER_DAYS) parts.push(`já esteve a ${fmt(g.low)}`);
+  else if(g.low!=null && g.low<g.price*0.9 && (STATE.trackDays||0)>=LOW_AFTER_DAYS) parts.push(`já esteve a ${fmt(g.low)} (pode esperar, se quiser)`);
   if(g.daysLeft!=null && g.daysLeft<=3 && !(inPicks && EVENT && g.endsAt && dayOf(g.endsAt)===EVENT.date)) parts.push(`acaba em ${Math.max(g.daysLeft,0)} d`);
   parts.push(`${g.hoursKnown?"":"~"}${g.hours} h`);
   if(g.isNew) parts.push("novo desde sua última visita");
@@ -660,7 +677,7 @@ function reasonOf(g, inPicks){
 }
 function whyHtml(g){
   const rows = g.comps.map(c=>`${esc(c[0])}: <b>${f1(c[1])}★</b> (peso ${f1(c[2]/g.wsum)})`).join(" · ");
-  const tierRule = {imperdivel:"nota 4,5★+, confiança alta e 50%+ de desconto","muito-bom":"nota 4,3★+ e 40%+ de desconto",bom:"nota 4,0★+ e 30%+ de desconto",regular:"nota 3,5★+",fraco:"nota abaixo de 3,5★","poucos-dados":"confiança abaixo de 0,4"}[g.tier];
+  const tierRule = {imperdivel:"nota 4,5★+ e confiança alta","muito-bom":"nota 4,3★+",bom:"nota 4,0★+",regular:"nota 3,5★+",fraco:"nota abaixo de 3,5★","poucos-dados":"confiança abaixo de 0,4"}[g.tier];
   return `<details><summary>Por que esse score?</summary><div>
     <b>Veredito:</b> <b>${VERDICT[verdictOf(g)][0]}</b> — ${esc(reasonOf(g))}<br>
     <b>Faixa:</b> <b>${TIER_LABEL[g.tier]}</b> (${tierRule}; critérios fixos)${g.pack?" · pacote: nota aproximada":""}<br>
@@ -708,6 +725,7 @@ function tagsHtml(g, ctx){
         <span class="tier ${g.tier}" title="Faixa de compra (critérios fixos)">${TIER_LABEL[g.tier]}</span>
         <span class="t">${esc(g.genre||"—")}${g.isFav?" ★":""}</span>
         <span class="t" title="${g.nsrc} fonte(s) de nota; índice ${f1(g.conf)}">confiança ${g.confLevel}</span>
+        ${cautionTags(g)}${dealTag(g)}
         ${g.pack?'<span class="t w" title="Pacote com vários jogos: nota aproximada">pacote</span>':""}
         ${g.year?`<span class="t">${g.year}</span>`:""}
         ${g.recent?'<span class="t g">lançamento recente</span>':""}
@@ -744,7 +762,7 @@ function cardHtml(g, ctx){
         <span>${g.critic?`${critName(g)}: ${g.ocid?`<a href="https://opencritic.com/game/${g.ocid}/x" target="_blank" rel="noopener" title="Abrir no OpenCritic"><b>${g.critic}</b></a>`:`<b>${g.critic}</b>`}${g.rec!=null?` · ${g.rec}% recomendam`:""}`:"Crítica: <b>—</b>"}</span>
         <span title="${esc(hoursNote(g))}">Duração: <b>${g.hsrc==="s"?"≈":g.hoursKnown?"":"~"}${g.hours} h</b></span>
         <span>Por hora: <b>${fmt(g.perHour)}</b></span>
-        ${g.sid?`<span style="grid-column:1/-1">Steam: <a href="https://store.steampowered.com/app/${g.sid}" target="_blank" rel="noopener">${g.sr!=null?`<b>${g.sr}%</b> positivas (${g.sn>=1000?Math.round(g.sn/1000).toLocaleString("pt-BR")+" mil":g.sn})`:"ver na loja"}</a>${g.sp?` · <b>${fmt(g.sp)}</b>`:""}</span>`:""}
+        ${g.sid?`<span style="grid-column:1/-1">Steam: <a href="https://store.steampowered.com/app/${g.sid}" target="_blank" rel="noopener">${g.sr!=null?`<b>${g.sr}%</b> positivas (${g.sn>=1000?Math.round(g.sn/1000).toLocaleString("pt-BR")+" mil":g.sn})`:"ver na loja"}</a>${g.rr!=null?` · 30 dias: <b>${Math.round(g.rr)}%</b> (${g.rn})`:""}${g.sp?` · <b>${fmt(g.sp)}</b>`:""}</span>`:""}
         ${g.endsAt?`<span style="grid-column:1/-1">Termina: <b>${g.endsAt.toLocaleDateString("pt-BR")}</b></span>`:""}
       </div>
       ${whyHtml(g)}${histHtml(g)}${othersHtml(g)}
@@ -776,6 +794,7 @@ function pickHtml(g, ctx){
       <div class="tags"><span class="t ${vc}">${vl}</span><span class="tier ${g.tier}" title="Faixa de compra (critérios fixos)">${TIER_LABEL[g.tier]}</span>
         <span class="t" title="${g.nsrc} fonte(s) de nota; índice ${f1(g.conf)}">confiança ${g.confLevel}</span>
         ${g.isNew?'<span class="t k">novo</span>':""}${g.dropFrom!=null?`<span class="t g">caiu de ${fmt(g.dropFrom)}</span>`:""}
+        ${cautionTags(g)}${dealTag(g)}
         ${g.gp.length?`<span class="t w">${esc(g.gp.slice(0,2).map(p=>PLAN_NAME[p]||p).join(" · "))}</span>`:""}</div>
       <div class="pr"><span class="now">${fmt(g.price)}</span>${g.disc?`<span class="old">${fmt(g.msrp)}</span><span class="off">-${g.disc}%</span>`:""}</div>
       <p class="why">${esc(reasonOf(g,true))}</p>
@@ -791,15 +810,14 @@ function pickSections(ctx){
   const dur = PREFS.durPref;
   const durOk = h => !dur || (dur==="short"?h<=10:dur==="mid"?(h>10&&h<=30):h>30);
   ALL.forEach(g=>{ g.others = null; });
-  const pool = groupEditions(ALL.filter(g=>!g.pack && !ctx.isOwned(g) && g.tier!=="poucos-dados" && (!PREFS.maxPrice || g.price<=PREFS.maxPrice) && durOk(g.hours)));
+  const pool = groupEditions(ALL.filter(g=>!g.pack && !ctx.isOwned(g) && g.tier!=="poucos-dados" && g.disc>=MIN_DISC_PICK && !(PREFS.ptOnly && g.pt===0) && (!PREFS.maxPrice || g.price<=PREFS.maxPrice) && durOk(g.hours)));
   const byV = v => pool.filter(g=>verdictOf(g)===v);
   const key = ctx.likedN ? SORTS.forme : SORTS.score;
   const buy = byV("comprar").sort(key).slice(0,PICKS_MAX);
   const inBuy = new Set(buy);
-  const wait = byV("esperar").sort(SORTS.score).slice(0,6);
   const fresh = pool.filter(g=>(g.isNew||g.dropFrom!=null) && tierGE(g,"bom") && !inBuy.has(g) && !["evitar","poucos","no-plano"].includes(verdictOf(g))).sort(SORTS.score).slice(0,8);
   const inGp = pool.filter(g=>["gamepass","no-plano"].includes(verdictOf(g))).sort(SORTS.rating).slice(0,6);
-  return {buy, wait, fresh, inGp, total:pool.length};
+  return {buy, fresh, inGp, total:pool.length};
 }
 function renderPicks(){
   const owned = new Set(PREFS.owned), ownedK = new Set(PREFS.ownedK), isOwned = g => owned.has(g.id) || ownedK.has(g.k);
@@ -811,7 +829,6 @@ function renderPicks(){
   $("list").innerHTML = `<div class="picks">${ev}
     ${S.buy.length ? sectionHtml("buy","Compre agora","os melhores jogos em promoção hoje",S.buy,ctx) : '<div class="empty">Nenhum jogo atinge o critério de compra agora com o seu perfil. Veja a lista completa ou ajuste o perfil.</div>'}
     ${sectionHtml("new","Novidades desde a sua última visita","jogos novos na lista ou que ficaram mais baratos",S.fresh,ctx)}
-    ${sectionHtml("wait","Vale esperar","já estiveram mais baratos",S.wait,ctx)}
     ${sectionHtml("gp","Incluídos no Game Pass","talvez você nem precise comprar",S.inGp,ctx)}
     <div class="empty"><button data-mode="all" style="width:auto">Ver todas as ofertas (${ALL.length})</button></div></div>`;
   checkAlerts(); renderCredits();
@@ -828,13 +845,14 @@ function openOnboard(){
       <label>Quanto paga, no máximo, por um jogo?<select id="ob-price">${opt([[0,"Sem limite"],[30,"Até R$ 30"],[60,"Até R$ 60"],[100,"Até R$ 100"],[200,"Até R$ 200"]],PREFS.maxPrice)}</select></label>
       <label>Duração preferida<select id="ob-dur">${opt([["","Tanto faz"],["short","Curtos (até 10 h)"],["mid","Médios (10 a 30 h)"],["long","Longos (mais de 30 h)"]],PREFS.durPref)}</select></label>
     </div>
+    <label class="chk"><input type="checkbox" id="ob-pt"${PREFS.ptOnly?" checked":""}> Só jogos com português do Brasil (quando sabemos)</label>
     <fieldset><legend>Gêneros favoritos</legend>${gen.map(g=>`<label class="chk"><input type="checkbox" name="obg" value="${esc(g)}"${PREFS.fav.includes(g)?" checked":""}> ${esc(g)}</label>`).join("")}</fieldset>
     <p></p><button class="p" id="ob-save" style="width:auto">Salvar e ver recomendações</button> <button id="ob-skip" style="width:auto">Pular</button>`;
   ONBOARD = true; $("onboard").hidden = false;
 }
 function closeOnboard(save){
   if(save){
-    PREFS.gp = $("ob-gp").value; PREFS.maxPrice = +$("ob-price").value || 0; PREFS.durPref = $("ob-dur").value;
+    PREFS.gp = $("ob-gp").value; PREFS.maxPrice = +$("ob-price").value || 0; PREFS.durPref = $("ob-dur").value; PREFS.ptOnly = $("ob-pt").checked;
     const all = [...$("onboard").querySelectorAll("input[name=obg]")], shown = all.map(i=>i.value);
     PREFS.fav = [...PREFS.fav.filter(g=>!shown.includes(g)), ...all.filter(i=>i.checked).map(i=>i.value)];
   }

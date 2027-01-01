@@ -17,10 +17,10 @@ const carrega = async () => {
   return { jogos, acha, pos: g => g.rank / g.clsN };
 };
 
-test("bons jogos em promoção ficam entre os 15% melhores", async () => {
+test("bons jogos em promoção ficam entre os 20% melhores (preço e desconto não pontuam)", async () => {
   const { acha, pos } = await carrega();
   const ruins = [];
-  for (const nome of TOP) { const g = acha(nome); assert.ok(g, `${nome} sumiu do instantâneo`); if (pos(g) > 0.15) ruins.push(`${g.title} #${g.rank} (${(pos(g) * 100).toFixed(0)}%)`); }
+  for (const nome of TOP) { const g = acha(nome); assert.ok(g, `${nome} sumiu do instantâneo`); if (pos(g) > 0.2) ruins.push(`${g.title} #${g.rank} (${(pos(g) * 100).toFixed(0)}%)`); }
   assert.deepEqual(ruins, []);
 });
 

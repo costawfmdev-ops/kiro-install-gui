@@ -15,9 +15,11 @@ test("refPrice usa o menor preço cheio conhecido (Xbox, Xbox original, Steam) a
 
 test("faixas de compra têm critérios absolutos", () => {
   assert.equal(tierOf(g({ rating: 4.8, price: 40, msrp: 100 })), "imperdivel");          // 4,8★, 60% off
-  assert.equal(tierOf(g({ rating: 4.8, price: 70, msrp: 100 })), "bom");                 // 30% off
-  assert.equal(tierOf(g({ rating: 4.4, price: 55, msrp: 100 })), "muito-bom");            // 4,4★, 45% off
-  assert.equal(tierOf(g({ rating: 4.0, price: 90, msrp: 100 })), "regular");
+  assert.equal(tierOf(g({ rating: 4.8, price: 70, msrp: 100 })), "imperdivel");          // o desconto não entra na faixa
+  assert.equal(tierOf(g({ rating: 4.8, price: 95, msrp: 100 })), "imperdivel");
+  assert.equal(tierOf(g({ rating: 4.4, price: 55, msrp: 100 })), "muito-bom");            // 4,4★
+  assert.equal(tierOf(g({ rating: 4.0, price: 90, msrp: 100 })), "bom");                 // 4,0★ + viés
+  assert.equal(tierOf(g({ rating: 3.7, price: 90, msrp: 100 })), "regular");
   assert.equal(tierOf(g({ rating: 2.8, price: 10, msrp: 100 })), "fraco");
   assert.equal(tierOf(g({ rating: 4.9, ratings: 3, price: 10, msrp: 100 })), "poucos-dados");
 });

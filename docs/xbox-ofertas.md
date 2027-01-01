@@ -115,18 +115,27 @@ A coleta segue o que o site permite tecnicamente: o `robots.txt` só proíbe `/p
 
 ## Decisão de compra (tela "Compre agora")
 
-O objetivo do projeto é dizer **quais bons jogos vale comprar agora**, não listar os mais baratos. A tela inicial faz isso em quatro partes.
+O objetivo é **comprar bons jogos aproveitando a promoção**, e não economizar. A promoção diz *quando* comprar; a qualidade diz *o que* comprar.
 
-- **Recomendações:** "Compre agora" (até 12 jogos, sem pacotes, na edição mais barata, sem os que você tem), "Novidades desde a última visita", "Vale esperar" e "Incluídos no Game Pass". A lista completa com filtros continua em "Todas as ofertas". Um link com filtros (`#dmin=50`) abre direto a lista completa.
-- **Veredito por jogo:** `verdictOf` em `xbox-ofertas.html`. *Comprar agora*: faixa imperdível ou muito boa, com confiança média ou alta (pelo menos 2 fontes de nota; uma fonte só nunca basta). *Vale esperar*: só com 14+ dias de histórico, faixa bom ou melhor, e o jogo já esteve 10% mais barato ou o preço está nos 40% mais altos do período. *Está no Game Pass*: em algum plano quando você não assina nenhum. *Já na sua assinatura*: no plano que você escolheu. *Considerar*, *Evitar* (faixa fraca) e *Poucos dados*. A linha de motivo mostra nota e fontes, desconto, momento e duração.
-- **Confiança:** alta com 3+ fontes de nota e índice 0,8+; baixa com uma fonte só ou índice abaixo de 0,5; média no resto. "Poucos dados" (índice abaixo de 0,4) fica oculto na lista completa, a não ser com a opção ou com busca.
-- **Evento de promoção:** 91% das ofertas costumam terminar na mesma data. Quando mais da metade termina junto, a tela mostra um aviso único ("termina em N dias") e não repete "acaba em" em cada jogo.
-- **Meu perfil:** 4 perguntas (assinatura, preço máximo por jogo, duração, gêneros favoritos), guardadas só no navegador e puláveis.
-- **Novidades:** o navegador guarda os preços da visita anterior (renovados depois de 6 h) e marca "novo" e "caiu de R$ X". Na primeira visita não há o que comparar.
+- **A faixa não depende de preço.** Imperdível: nota combinada 4,5★+ com confiança alta. Muito bom: 4,3★+. Bom: 4,0★+. Regular: 3,5★+. Antes, a faixa exigia 30 a 50% de desconto, o que tirava da lista jogos excelentes com desconto pequeno (Baldur's Gate 3 com 16%, Elden Ring com 29%, Clair Obscur com 25%).
+- **Preço e promoção não pontuam por padrão.** Os expoentes "Peso do preço" e "Peso da promoção" valem 0 e continuam ajustáveis na página. A promoção é só pré-requisito (10% ou mais para "Compre agora") e aparece como selo: "boa oferta" (40%+) ou "desconto pequeno" (menos de 20%).
+- **Recomendações:** "Compre agora" (até 12 jogos, sem pacotes, na edição mais barata, sem os que você tem), "Novidades desde a última visita" e "Incluídos no Game Pass". A lista completa com filtros está em "Todas as ofertas". Um link com filtros (`#dmin=50`) abre direto a lista completa.
+- **Veredito por jogo** (`verdictOf`): *Comprar agora* (faixa imperdível ou muito boa, com pelo menos 2 fontes de nota), *Está no Game Pass*, *Já na sua assinatura*, *Considerar*, *Evitar* e *Poucos dados*. "Já esteve a R$ X" (com 14+ dias de histórico) é só um aviso no motivo; não tira o jogo da lista.
+- **Confiança:** alta com 3+ fontes e índice 0,8+; baixa com uma fonte só ou índice abaixo de 0,5. "Poucos dados" (índice abaixo de 0,4) fica oculto na lista completa.
+- **Sinais que só informam** (não mudam o score até serem testados contra os seus rótulos):
+  - *Steam recente:* % positivas nos últimos 30 dias (`appreviews`, exige 50+ avaliações) contra a média histórica. Queda de 10 pontos ou mais é um alerta; alta de 8 ou mais é um selo verde. O endpoint redireciona para a loja em alguns ambientes (ex.: o sandbox de desenvolvimento); o coletor detecta isso e pula. O campo só aparece quando a coleta no GitHub Actions conseguir lê-lo.
+  - *Crítica e público divergem:* diferença de 0,7★ ou mais entre a nota da crítica e a da Steam, depois de corrigir o viés de cada uma.
+  - *Português do Brasil:* legendado ou dublado, pela lista de idiomas da Steam (só para jogos casados). A opção "Só jogos com português" em "Meu perfil" esconde os que a Steam diz não ter.
+  - *Compras no jogo* (categoria da Steam) e *acesso antecipado* (gênero da Steam ou "Game Preview" no título).
+- **Evento de promoção:** quando mais da metade das ofertas termina no mesmo dia, a tela mostra um aviso único ("termina em N dias") e não repete "acaba em" em cada jogo.
+- **Meu perfil:** 5 perguntas (assinatura, preço máximo por jogo, duração, português, gêneros), guardadas só no navegador e puláveis.
+- **Novidades:** o navegador guarda os preços da visita anterior (renovados depois de 6 h) e marca "novo" e "caiu de R$ X".
 
 ### Como medimos se o ranking serve ao objetivo
 
-`scripts/evaluate.mjs` roda no workflow depois da coleta e grava `evaluation.json` (no branch `data`) e avisos no `health.json`.
+`scripts/evaluate.mjs` roda no workflow depois da coleta, grava `evaluation.json` (no branch `data`) e avisos no `health.json`.
 
-1. **Comparação com ordenações ingênuas.** Nota média do OpenCritic do topo 20 e topo 100 por nosso score, por maior desconto e por menor preço. O OpenCritic é um dos componentes da nota, então a medida só vale como checagem grosseira, e só para jogos que têm nota dele. Na primeira medida: topo 20 com média 90,3 (100% com nota 80+, nenhum abaixo de 60) contra 72,2 por desconto e 69,0 por preço. O aviso dispara se menos de 90% do topo 20 tiver 80+ ou se a vantagem cair abaixo de 8 pontos.
-2. **Seus rótulos.** Em cada card, 👍 Compraria / 👎 Não compraria (jogos que você não tem) e 👍 Valeu a pena / 👎 Não valeu (jogos que você tem). "Exportar avaliações" baixa um `labels.json` no formato `[{"k","title","label"}]` com `label` em `compraria`, `nao`, `valeu` ou `nao-valeu`. Salve em `data/labels.json` e o `evaluate.mjs` calcula o AUC aos pares (chance de um jogo "bom" ter score maior que um "ruim") e a precisão no topo 10. Com 10+ jogos (3+ de cada classe) e AUC abaixo de 0,7, entra um aviso no painel de saúde.
+1. **Qualidade do topo.** Nota média do OpenCritic do topo 20 e 100 pelo nosso score, por maior desconto e por menor preço, e a parcela com nota 80+. O OpenCritic é um dos componentes da nota, então a medida só vale como checagem grosseira, e só para jogos que têm nota dele.
+2. **Ótimos que o topo pega** (`recall85`): dos jogos com nota 85+ no OpenCritic, quantos entram no topo N. Mostra se estamos deixando bons jogos de fora por causa de desconto pequeno.
+3. **Cobertura:** parcela dos bons jogos do Xbox (4,2★+ e 100+ avaliações) com 2 ou mais fontes de nota. Aviso se ficar abaixo de 60%.
+4. **Seus rótulos.** Em cada card, 👍 Compraria / 👎 Não compraria (jogos que você não tem) e 👍 Valeu a pena / 👎 Não valeu (jogos que você tem). "Exportar avaliações" baixa um `labels.json` no formato `[{"k","title","label"}]` com `label` em `compraria`, `nao`, `valeu` ou `nao-valeu`. Salve em `data/labels.json`: o `evaluate.mjs` calcula o AUC aos pares e a precisão no topo 10. Com 10+ jogos (3+ de cada classe) e AUC abaixo de 0,7, entra um aviso no painel de saúde. É com esses rótulos que se decide se um sinal informativo (recente, divergência, português) passa a entrar no score.

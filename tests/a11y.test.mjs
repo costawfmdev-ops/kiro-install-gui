@@ -36,7 +36,7 @@ test("teclado e leitor de tela: link de pular, estados e regiões", async () => 
   assert.ok(d.getElementById("fav").getAttribute("aria-label"));
   const like = card("Jogo Otimo").querySelector("[data-like]");
   assert.equal(like.getAttribute("aria-pressed"), "false"); like.click();
-  assert.equal(d.querySelector("article [data-like]").getAttribute("aria-pressed"), "true");
+  assert.equal(card("Jogo Otimo").querySelector("[data-like]").getAttribute("aria-pressed"), "true");
   assert.match(html, /:focus-visible\{/);
 });
 

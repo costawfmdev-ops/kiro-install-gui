@@ -4,11 +4,12 @@
 //  - store.steampowered.com/api/appdetails   -> preço em R$ (em lote, atualizado a cada execução) e ano de lançamento (1 por vez)
 // Variáveis: BUDGET (jogos novos por execução, padrão 250), TAGS_BUDGET (renovações por execução, padrão 150),
 // REL_BUDGET (anos de lançamento por execução, padrão 100), MIN_RATINGS (padrão 200), SLEEP_MS (padrão 1100),
+// DET_BUDGET (idioma, compras no jogo e acesso antecipado, padrão 120), REC_BUDGET (avaliações dos últimos 30 dias, padrão 150),
 // RETRY_MISSES=1 (refaz buscas que falharam).
 // A busca da loja é a única forma de casar: a 2ª tentativa pelo Wikidata foi removida (o projeto não depende mais dele).
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { core, sameGameBase, sameGameLoose, looseCores } from "./lib.mjs";
-import { applySpy as applySpyData, parsePrices, parseReleaseYear } from "./parsers.mjs";
+import { applySpy as applySpyData, parsePrices, parseReleaseYear, parseRecentReviews, parseStoreDetails } from "./parsers.mjs";
 
 const BUDGET = process.env.BUDGET != null ? +process.env.BUDGET : 250, TAGS_BUDGET = process.env.TAGS_BUDGET != null ? +process.env.TAGS_BUDGET : 150, REL_BUDGET = process.env.REL_BUDGET != null ? +process.env.REL_BUDGET : 100, MIN_RATINGS = +process.env.MIN_RATINGS || 200, SLEEP = +process.env.SLEEP_MS || 1100;
 const OUT = new URL("../data/steam.json", import.meta.url);
@@ -109,6 +110,40 @@ for (const [, e] of undated) {
     if (dated % 25 === 0) { await mkdir(new URL("../data/", import.meta.url), { recursive: true }); await writeFile(OUT, JSON.stringify(db)); console.log(`… anos de lançamento ${dated}/${undated.length}`); }
   } catch (err) { errors++; console.log("erro (ano):", e.name, "-", err.message); if (errors >= 8) break; }
 }
+
+// ---- idioma (português do Brasil), compras no jogo e acesso antecipado: 1 chamada por jogo, renovada a cada 90 dias ----
+const DET_BUDGET = process.env.DET_BUDGET != null ? +process.env.DET_BUDGET : 120, REC_BUDGET = process.env.REC_BUDGET != null ? +process.env.REC_BUDGET : 150;
+let detailed = 0;
+const byPop = ([, a], [, b]) => (b.pos + b.neg || 0) - (a.pos + a.neg || 0);
+const needDet = Object.entries(db.items).filter(([, e]) => e.app && (!e.det || Date.parse(e.det) < Date.now() - 90 * DAY)).sort(byPop).slice(0, DET_BUDGET);
+for (const [, e] of needDet) {
+  try {
+    const p = await get(`https://store.steampowered.com/api/appdetails?appids=${e.app}&filters=basic,categories,genres&cc=br&l=english`);
+    const d = parseStoreDetails(p, e.app);
+    e.det = today; if (d) { if (d.pt != null) e.pt = d.pt; e.iap = d.iap ? 1 : 0; e.ea = d.ea ? 1 : 0; detailed++; }
+    await sleep(1500);
+    if (detailed % 25 === 0) { await mkdir(new URL("../data/", import.meta.url), { recursive: true }); await writeFile(OUT, JSON.stringify(db)); }
+  } catch (err) { errors++; console.log("erro (detalhes):", e.name, "-", err.message); if (errors >= 8) break; }
+}
+console.log(`detalhes da loja (idioma, compras, acesso antecipado): ${detailed} de ${needDet.length}`);
+
+// ---- avaliações dos últimos 30 dias (estado atual do jogo). O endpoint pode redirecionar para a loja em alguns ambientes: se os 3 primeiros falharem, para ----
+async function getRecent(app) {
+  const r = await fetch(`https://store.steampowered.com/appreviews/${app}?json=1&filter=all&day_range=30&language=all&purchase_type=all&num_per_page=0`, { headers: UA, redirect: "manual", signal: AbortSignal.timeout(20000) });
+  if (r.status === 429) throw new Error("429 limite de requisições");
+  if (!r.ok) return null;                       // 3xx (redirecionamento) ou erro: indisponível
+  try { return parseRecentReviews(await r.json()); } catch { return null; }
+}
+let recent = 0, recentFail = 0;
+const needRec = Object.entries(db.items).filter(([, e]) => e.app && (!e.rd || Date.parse(e.rd) < Date.now() - 14 * DAY)).sort(byPop).slice(0, REC_BUDGET);
+for (const [, e] of needRec) {
+  try {
+    const r = await getRecent(e.app);
+    if (r) { e.rn = r.rn; e.rr = r.rr; e.rd = today; recent++; recentFail = 0; } else if (++recentFail >= 3 && !recent) { console.log("avaliações recentes indisponíveis neste ambiente; pulando"); break; }
+    await sleep(SLEEP);
+  } catch (err) { errors++; console.log("erro (recentes):", e.name, "-", err.message); if (errors >= 8) break; }
+}
+console.log(`avaliações dos últimos 30 dias: ${recent} de ${needRec.length}`);
 
 // Preços atuais na Steam (BRL), em lotes — só dos jogos casados.
 const apps = [...new Set(Object.values(db.items).map(e => e.app).filter(Boolean))];

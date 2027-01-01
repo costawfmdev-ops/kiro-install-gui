@@ -97,7 +97,7 @@ test("perfis aplicam filtros e pesos", async () => {
   assert.ok(!titles().includes("Jogo Ruim"));         // nota mínima 4,2
   fire("preset", "");
   assert.equal(d.getElementById("qexp").value, "3");       // volta ao padrão
-  assert.equal(d.getElementById("pexp").value, "0.1");
+  assert.equal(d.getElementById("pexp").value, "0");       // preço e promoção não pontuam por padrão
 });
 
 test("modo orçamento respeita custo e nº de jogos e é ótimo (comparado com força bruta)", async () => {
@@ -197,7 +197,8 @@ test("qualidade manda: jogo excelente e caro ganha de jogo mediano e baratíssim
 });
 
 test("desconto satura em 60%: 90% não pontua mais que 60%, mas ambos ganham de 30%", async () => {
-  const { w } = await openPage({ items: gamesQ() });
+  const { w, fire } = await openPage({ items: gamesQ() });
+  fire("dexp", "1");       // por padrão a promoção não pontua
   const f = id => w.XO.all().find(g => g.id === id).dfac;
   assert.ok(Math.abs(f("D60") - f("D90")) < 1e-9);
   assert.ok(f("D60") > f("D30"));
@@ -222,7 +223,8 @@ test("pesos novos vão para a URL e voltam", async () => {
 
 test("bônus de melhor faixa do histórico (pp>=90) entra no fator de promoção", async () => {
   const it = gamesQ(); it[2].pp = 95; it[3].low = 20;   // D90 já esteve mais barato (não está no mínimo); D60 está na melhor faixa
-  const { w } = await openPage({ items: it });
+  const { w, fire } = await openPage({ items: it });
+  fire("dexp", "1");
   const g = w.XO.all().find(x => x.id === "D60"), h = w.XO.all().find(x => x.id === "D90");
   assert.equal(h.atLow, false);
   assert.ok(Math.abs(g.dfac / h.dfac - 1.1) < 1e-9);

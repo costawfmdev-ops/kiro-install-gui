@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { baselineReport, pairwiseAuc, evaluateLabels, warningsFor, cheapestPerGame } from "../scripts/evaluate.mjs";
+import { baselineReport, pairwiseAuc, evaluateLabels, warningsFor, cheapestPerGame, coverageReport } from "../scripts/evaluate.mjs";
 
 const g = (k, over = {}) => ({ k, id: k, title: k, price: 30, msrp: 100, rating: 4.5, ratings: 3000, hours: 20, hsrc: "c", hc: "m", src: "oc", critic: 85, cc: 30, ...over });
 
@@ -33,4 +33,22 @@ test("warningsFor: avisa quando perde a vantagem ou o AUC é baixo", () => {
   assert.equal(warningsFor(mkb({ s: 1, m: 90 }, 70), null).length, 0);
   assert.equal(warningsFor(mkb({ s: 0.5, m: 72 }, 70), null).length, 2);
   assert.equal(warningsFor(mkb({ s: 1, m: 90 }, 70), { n: 12, positives: 6, negatives: 6, auc: 0.5 }).length, 1);
+});
+
+test("baselineReport: recall de jogos ótimos (nota 85+) por ordenação", () => {
+  const items = [];
+  for (let i = 0; i < 10; i++) items.push(g("otimo" + i, { price: 70, critic: 92 }));       // ótimos com desconto pequeno
+  for (let i = 0; i < 10; i++) items.push(g("raso" + i, { price: 5, rating: 3.3, critic: 60 }));   // descontão em jogo fraco
+  const r = baselineReport(items, [10]);
+  assert.equal(r[10]["nosso score"].recall85, 1);
+  assert.equal(r[10]["maior desconto"].recall85, 0);
+});
+test("coverageReport e aviso de cobertura baixa", () => {
+  const items = [];
+  for (let i = 0; i < 120; i++) items.push(g("solo" + i, { src: undefined, critic: undefined, cc: undefined }));     // só a nota do Xbox
+  for (let i = 0; i < 10; i++) items.push(g("duas" + i, { sid: 1, sn: 5000, sr: 90 }));
+  const c = coverageReport(items);
+  assert.equal(c.good, 130); assert.equal(c.twoSources, 10);
+  assert.equal(warningsFor({ 20: { "nosso score": { withOpenCritic: 0 } } }, null, c).length, 1);
+  assert.equal(warningsFor({ 20: { "nosso score": { withOpenCritic: 0 } } }, null, { good: 130, share: 0.8 }).length, 0);
 });
