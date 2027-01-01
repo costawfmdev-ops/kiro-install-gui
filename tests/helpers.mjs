@@ -31,13 +31,13 @@ export function fixture() {
 }
 
 /** Abre a página no jsdom com `fetch` simulado. Retorna { w, d, fire, titles, ... }. */
-export async function openPage({ items = fixture(), hash = "", generatedAt = new Date().toISOString(), prompt = () => null, trackingSince, sources } = {}) {
+export async function openPage({ items = fixture(), hash = "", generatedAt = new Date().toISOString(), prompt = () => null, trackingSince, sources, health = null } = {}) {
   const alerts = [];
   const data = { generatedAt, market: "BR", currency: "BRL", trackingSince: trackingSince || new Date(Date.parse(generatedAt) - 20 * 864e5).toISOString().slice(0, 10), sources: sources || { steam: generatedAt, critics: generatedAt, curatedHours: 357 }, items };
   const dom = new JSDOM(HTML, {
     url: "http://localhost/xbox-ofertas.html" + hash, runScripts: "dangerously", pretendToBeVisual: true,
     beforeParse(w) {
-      w.fetch = async () => ({ ok: true, json: async () => JSON.parse(JSON.stringify(data)) });
+      w.fetch = async u => ({ ok: true, json: async () => JSON.parse(JSON.stringify(health && /health\.json/.test(String(u)) ? health : data)) });
       w.alert = m => alerts.push(m); w.prompt = prompt;
     },
   });

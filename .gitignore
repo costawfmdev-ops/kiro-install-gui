@@ -49,3 +49,5 @@ Thumbs.db
 /data/critics.json
 /data/notified.json
 node_modules/
+/feed.xml
+/health.json

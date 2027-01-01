@@ -1,7 +1,7 @@
 // Coleta as promoções do Xbox (mercado BR), cruza com as bases em data/ e grava deals.json.
 // Também mantém history.json (série de preços). Roda no servidor (Node 18+): sem CORS.
 import { readFile, writeFile } from "node:fs/promises";
-import { core, lookupHours, lookupCritic, pushSeries, pricePercentile } from "./lib.mjs";
+import { core, lookupHours, lookupCritic, pushSeries, pricePercentile, isPack, doubtfulSteamMatch } from "./lib.mjs";
 
 const MARKET = "BR", LOCALE = "pt-BR", MAX_PAGES = 600, MAX_SERIES = 60;
 const URL_ = `https://emerald.xboxservices.com/xboxcomfd/browse?locale=${LOCALE}`;
@@ -74,6 +74,9 @@ for (let page = 0; page < MAX_PAGES; page++) {
       ends: /^\d{2}\/\d{2}\/9998/.test(p.endDateUtc || "") ? null : p.endDateUtc || null,
     };
     if (gp.length) g.gp = gp;
+    if (isPack(s.title)) g.pack = 1;
+    const box = s.images?.boxArt?.url;                      // capa quadrada; só para jogos com 100+ avaliações (limita o tamanho do arquivo)
+    if (box && (s.ratingCount || 0) >= 100) g.img = box.replace("https://store-images.s-microsoft.com/image/", "");
     items.set(s.productId, g);
   }
   if (reachedEnd || !ch.encodedCT || !JSON.parse(Buffer.from(ch.encodedCT, "base64").toString()).HasMore) break;
@@ -136,16 +139,22 @@ const steamDb = await readJSON("../data/steam.json", { items: {}, prices: {} });
 const idCore = new Map([...items.values()].map(g => [g.id, g.k]));
 const steamByCore = new Map();
 for (const [id, e] of Object.entries(steamDb.items)) { if (!e.app) continue; const k = e.k || idCore.get(id); if (k) steamByCore.set(k, e); }
+const doubtful = [];
 for (const g of items.values()) {
   const e = steamByCore.get(g.k); if (!e) continue;
+  const xy = g.released ? +g.released.slice(0, 4) : null;
+  if (doubtfulSteamMatch(xy, e.yr, g.title, e.name)) { doubtful.push({ title: g.title, xbox: xy, steam: e.yr, steamName: e.name }); continue; }   // ex.: remaster 2025 x original 2006
   g.sid = e.app;
-  const pr = steamDb.prices?.[e.app]; if (pr) { g.sp = pr[0]; if (pr[1] > pr[0]) g.sm = pr[1]; }
+  const pr = steamDb.prices?.[e.app]; if (pr) { g.sp = pr[0]; g.sm = pr[1]; }
   const n = (e.pos || 0) + (e.neg || 0);
   if (n > 0) { g.sr = Math.round(100 * e.pos / n); g.sn = n; }
   if (e.med > 0) g.smd = e.med;
   if (e.tm > 0 && e.ts < 0.3 * e.tm) g.mp = 1;   // centrado em multiplayer: poucos votos de single-player diante dos de multiplayer
   if (e.tc >= 80) g.co = 1;
+  if (e.tags?.length) g.tags = e.tags.slice(0, 10);
+  if (!g.critic && e.meta > 0) { g.critic = e.meta; g.src = "sm"; }          // reserva: Metascore que a busca da Steam devolve
 }
+console.log(`Steam: ${[...items.values()].filter(g => g.sid).length} casados, ${doubtful.length} descartados por ano de lançamento incompatível`);
 // Horas a partir da MEDIANA de tempo de jogo da Steam, calibrada contra as horas curadas à mão.
 // Fatores separados para jogos de um jogador e para jogos online (onde a mediana mede tempo de jogo, não campanha).
 const median = a => { a = [...a].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
@@ -179,4 +188,43 @@ const out = {
 };
 await writeFile(new URL("../deals.json", import.meta.url), JSON.stringify(out));
 await writeFile(HIST, JSON.stringify(hist));
-console.log(`${items.size} ofertas gravadas; histórico com ${Object.keys(hist.items).length} jogos desde ${hist.since}`);
+
+// ---------- 8. painel de saúde dos dados ----------
+const all = [...items.values()];
+const pct = n => Math.round(100 * n / Math.max(1, all.length));
+const prevHealth = await readJSON("../health.json", null);
+const hoursAge = iso => iso ? (Date.now() - Date.parse(iso)) / 36e5 : null;
+const health = {
+  generatedAt: out.generatedAt,
+  counts: {
+    deals: all.length, packs: all.filter(g => g.pack).length, gamePass: all.filter(g => g.gp).length, leavingGamePass: all.filter(g => g.gpl).length,
+    steamMatched: all.filter(g => g.sid).length, steamDoubtful: doubtful.length,
+    criticOpenCritic: all.filter(g => g.src === "oc").length, criticMetacritic: all.filter(g => g.src === "mc").length, criticSteamMeta: all.filter(g => g.src === "sm").length,
+    hoursCurated: all.filter(g => g.hsrc === "c").length, hoursSteam: all.filter(g => g.hsrc === "s").length,
+    hoursEstimated: all.filter(g => !g.hours).length, withTags: all.filter(g => g.tags).length, withImage: all.filter(g => g.img).length,
+    priceHistoryDays: day,
+  },
+  coverage: { steam: pct(all.filter(g => g.sid).length), critic: pct(all.filter(g => g.critic).length), hoursKnown: pct(all.filter(g => g.hours).length) },
+  ageHours: { steam: hoursAge(steamDb.updated), critics: hoursAge(criticsFile.generatedAt) },
+  doubtfulSteam: doubtful.slice(0, 40),
+  warnings: [],
+};
+const warn = m => health.warnings.push(m);
+if (prevHealth?.counts) {
+  const p = prevHealth.counts, c = health.counts;
+  if (p.deals && c.deals < p.deals * 0.7) warn(`Ofertas caíram de ${p.deals} para ${c.deals}`);
+  if (p.steamMatched && c.steamMatched < p.steamMatched * 0.85) warn(`Jogos casados com a Steam caíram de ${p.steamMatched} para ${c.steamMatched}`);
+  if (p.criticOpenCritic && c.criticOpenCritic < p.criticOpenCritic * 0.85) warn(`Notas do OpenCritic caíram de ${p.criticOpenCritic} para ${c.criticOpenCritic}`);
+}
+if (health.ageHours.steam != null && health.ageHours.steam > 72) warn(`Dados da Steam com ${Math.round(health.ageHours.steam)} h (a etapa da Steam pode estar falhando)`);
+if (health.ageHours.critics != null && health.ageHours.critics > 240) warn(`Notas da crítica com ${Math.round(health.ageHours.critics / 24)} dias (o Wikidata pode estar falhando)`);
+if (prevHealth?.coverage && health.coverage.hoursKnown < prevHealth.coverage.hoursKnown - 5) warn(`Jogos com duração conhecida caíram de ${prevHealth.coverage.hoursKnown}% para ${health.coverage.hoursKnown}%`);
+if (prevHealth?.coverage && health.coverage.critic < prevHealth.coverage.critic - 5) warn(`Jogos com nota da crítica caíram de ${prevHealth.coverage.critic}% para ${health.coverage.critic}%`);
+await writeFile(new URL("../health.json", import.meta.url), JSON.stringify(health));
+const summary = `## Saúde dos dados\n\n| Item | Valor |\n|---|---|\n` + Object.entries(health.counts).map(([k, v]) => `| ${k} | ${v} |`).join("\n")
+  + `\n\nCobertura: Steam ${health.coverage.steam}% · crítica ${health.coverage.critic}% · duração conhecida ${health.coverage.hoursKnown}%\n`
+  + (health.warnings.length ? `\n### Avisos\n${health.warnings.map(w => "- " + w).join("\n")}\n` : "\nSem avisos.\n")
+  + (doubtful.length ? `\n<details><summary>${doubtful.length} associações Steam descartadas por ano</summary>\n\n${doubtful.slice(0, 40).map(d => `- ${d.title} (Xbox ${d.xbox}) × ${d.steamName} (Steam ${d.steam})`).join("\n")}\n</details>\n` : "");
+if (process.env.GITHUB_STEP_SUMMARY) await writeFile(process.env.GITHUB_STEP_SUMMARY, summary, { flag: "a" });
+for (const w of health.warnings) console.log(`::warning::${w}`);
+console.log(`${items.size} ofertas gravadas; histórico com ${Object.keys(hist.items).length} jogos desde ${hist.since}; avisos de saúde: ${health.warnings.length}`);

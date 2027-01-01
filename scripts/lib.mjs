@@ -67,3 +67,21 @@ export function pricePercentile(s, day, price, msrp, minDays = 14) {
   }
   return Math.round(100 * higher / total);
 }
+
+/** Pacote com vários jogos (bundle, coleção, trilogia, "A + B"…). Edições especiais (deluxe, gold…) NÃO são pacotes. */
+const PACK_RE = /bundle|pacote|conjunto|cole[cç][aã]o|collection|trilog|anthology|antologia|\bpack\b|tripla|two-pack|double pack|\s\+\s|edi[cç][aã]o do pacote/i;
+export const isPack = title => PACK_RE.test(title || "");
+
+/** Ano a partir de "18 May, 2015" (Steam, l=english). 0 se não houver data. */
+export function steamYear(dateStr) {
+  const m = /(\d{4})/.exec(dateStr || "");
+  return m ? +m[1] : 0;
+}
+
+/** Associação Steam duvidosa: o título do Xbox é uma reedição (remaster, remake…), o jogo da Steam NÃO se diz reedição
+ *  e é bem mais antigo, ou seja, provavelmente é o original. Edições como "Definitive" ou "Anniversary" são o mesmo jogo.
+ *  A data de lançamento do Xbox sozinha não vale: portes e republicações trazem datas recentes. */
+const REISSUE_RE = /remaster|remake|reimagin|recriad|redux|\bhd\b/i;
+export function doubtfulSteamMatch(xboxYear, steamYr, title = "", steamName = "", maxDiff = 6) {
+  return !!(xboxYear && steamYr && REISSUE_RE.test(title) && !REISSUE_RE.test(steamName) && xboxYear - steamYr > maxDiff);
+}

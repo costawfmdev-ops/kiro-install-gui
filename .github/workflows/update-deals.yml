@@ -28,7 +28,7 @@ jobs:
           mkdir -p data
           if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
             git fetch --depth=1 origin data
-            for f in deals.json history.json data/steam.json data/critics.json data/notified.json; do
+            for f in deals.json history.json health.json data/steam.json data/critics.json data/notified.json; do
               git show "FETCH_HEAD:$f" > "$f" 2>/dev/null || rm -f "$f"
             done
           else
@@ -46,11 +46,16 @@ jobs:
         env:
           BUDGET: "150"
           TAGS_BUDGET: "100"
+          REL_BUDGET: "100"
           MIN_RATINGS: "100"
         run: node scripts/fetch_steam.mjs
 
       - name: Coletar ofertas
         run: node scripts/fetch_deals.mjs
+
+      - name: Gerar feed Atom (melhores ofertas e lista de desejos)
+        continue-on-error: true
+        run: node scripts/make_feed.mjs
 
       - name: Avisos da lista de desejos (Telegram, opcional)
         continue-on-error: true
@@ -65,7 +70,7 @@ jobs:
         run: |
           set -e
           rm -rf /tmp/pub && mkdir -p /tmp/pub/data
-          for f in deals.json history.json data/steam.json data/critics.json data/notified.json; do
+          for f in deals.json history.json health.json feed.xml data/steam.json data/critics.json data/notified.json; do
             [ -f "$f" ] && cp "$f" "/tmp/pub/$f" || true
           done
           cd /tmp/pub
@@ -76,3 +81,10 @@ jobs:
           git commit -q -m "dados: $(date -u +%Y-%m-%dT%H:%MZ)"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --force origin data
+
+      - name: Atualizar cache do jsDelivr (feed e dados)
+        continue-on-error: true
+        run: |
+          for f in feed.xml deals.json health.json; do
+            curl -fsS -m 30 "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@data/$f" >/dev/null && echo "purge $f ok" || echo "purge $f falhou"
+          done

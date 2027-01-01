@@ -1,14 +1,15 @@
 // Cruza as ofertas do Xbox com a Steam, sem chave de API, e mantém data/steam.json (incremental e retomável):
 //  - store.steampowered.com/api/storesearch  -> appid do jogo e metascore
 //  - steamspy.com/api.php?request=appdetails -> avaliações positivas/negativas, tempo médio/mediano de jogo, donos
-//  - store.steampowered.com/api/appdetails   -> preço em R$ (em lote, atualizado a cada execução)
+//  - store.steampowered.com/api/appdetails   -> preço em R$ (em lote, atualizado a cada execução) e ano de lançamento (1 por vez)
 //  - Wikidata (P1733, ID Steam; WD_ONLY=1 faz só esta etapa)              -> segunda tentativa para títulos que a busca da loja não achou
 // Variáveis: BUDGET (jogos novos por execução, padrão 250), TAGS_BUDGET (renovações por execução, padrão 150),
-// MIN_RATINGS (padrão 200), SLEEP_MS (padrão 1100), RETRY_MISSES=1 (refaz buscas que falharam).
+// REL_BUDGET (anos de lançamento por execução, padrão 100), MIN_RATINGS (padrão 200), SLEEP_MS (padrão 1100),
+// RETRY_MISSES=1 (refaz buscas que falharam).
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { core, sameGameBase } from "./lib.mjs";
+import { core, sameGameBase, steamYear } from "./lib.mjs";
 
-const BUDGET = process.env.BUDGET != null ? +process.env.BUDGET : 250, TAGS_BUDGET = process.env.TAGS_BUDGET != null ? +process.env.TAGS_BUDGET : 150, MIN_RATINGS = +process.env.MIN_RATINGS || 200, SLEEP = +process.env.SLEEP_MS || 1100;
+const BUDGET = process.env.BUDGET != null ? +process.env.BUDGET : 250, TAGS_BUDGET = process.env.TAGS_BUDGET != null ? +process.env.TAGS_BUDGET : 150, REL_BUDGET = process.env.REL_BUDGET != null ? +process.env.REL_BUDGET : 100, MIN_RATINGS = +process.env.MIN_RATINGS || 200, SLEEP = +process.env.SLEEP_MS || 1100;
 const OUT = new URL("../data/steam.json", import.meta.url);
 const DAY = 864e5, today = new Date().toISOString().slice(0, 10);
 const UA = { "User-Agent": "xbox-ofertas/1.0 (https://github.com/costawfmdev-ops/kiro-install-gui)" };
@@ -35,6 +36,7 @@ function applySpy(e, sp) {
   e.ts = t["Singleplayer"] || 0;
   e.tm = Math.max(t["Multiplayer"] || 0, t["PvP"] || 0, t["Online Co-Op"] || 0, t["Massively Multiplayer"] || 0);
   e.tc = (t["Co-op"] || 0) + (t["Online Co-Op"] || 0);
+  e.tags = Object.entries(t).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n]) => n);   // nomes das tags mais votadas (p/ "parecidos com o que gostei")
   delete e.mp; delete e.co;
   e.tg = 1; e.upd = today;
 }
@@ -120,7 +122,7 @@ if (missList.length) {
 
 // ---- renovação: entradas sem marcas de modo (tags) ou antigas ----
 let refreshed = 0;
-const stale2 = Object.entries(db.items).filter(([, e]) => e.app && (!e.tg || Date.parse(e.upd) < Date.now() - 45 * DAY))
+const stale2 = Object.entries(db.items).filter(([, e]) => e.app && (!e.tg || !e.tags || Date.parse(e.upd) < Date.now() - 45 * DAY))
   .sort((a, b) => (b[1].pos + b[1].neg || 0) - (a[1].pos + a[1].neg || 0)).slice(0, TAGS_BUDGET);
 for (const [id, e] of stale2) {
   try {
@@ -128,6 +130,19 @@ for (const [id, e] of stale2) {
     if (sp?.name) { applySpy(e, sp); refreshed++; }
     if (refreshed % 25 === 0) { await mkdir(new URL("../data/", import.meta.url), { recursive: true }); await writeFile(OUT, JSON.stringify(db)); console.log(`… renovados ${refreshed}/${stale2.length}`); }
   } catch (err) { errors++; console.log("erro (renovação):", e.name, "-", err.message); if (errors >= 8) break; }
+}
+
+// ---- ano de lançamento na Steam (para conferir o casamento com o Xbox) ----
+let dated = 0;
+const undated = Object.entries(db.items).filter(([, e]) => e.app && e.yr == null)
+  .sort((a, b) => (b[1].pos + b[1].neg || 0) - (a[1].pos + a[1].neg || 0)).slice(0, REL_BUDGET);
+for (const [, e] of undated) {
+  try {
+    const p = await get(`https://store.steampowered.com/api/appdetails?appids=${e.app}&filters=release_date&cc=br&l=english`);
+    e.yr = steamYear(p?.[e.app]?.data?.release_date?.date); dated++;          // 0 = sem data (não tenta de novo)
+    await sleep(1500);
+    if (dated % 25 === 0) { await mkdir(new URL("../data/", import.meta.url), { recursive: true }); await writeFile(OUT, JSON.stringify(db)); console.log(`… anos de lançamento ${dated}/${undated.length}`); }
+  } catch (err) { errors++; console.log("erro (ano):", e.name, "-", err.message); if (errors >= 8) break; }
 }
 
 // Preços atuais na Steam (BRL), em lotes — só dos jogos casados.
@@ -143,4 +158,4 @@ for (let i = 0; i < apps.length; i += 50) {
 db.updated = new Date().toISOString();
 await mkdir(new URL("../data/", import.meta.url), { recursive: true });
 await writeFile(OUT, JSON.stringify(db));
-console.log(`casados ${found}, sem correspondência ${missed}, renovados ${refreshed}, erros ${errors}; ${apps.length} apps; ${Object.keys(db.prices).length} com preço`);
+console.log(`casados ${found}, sem correspondência ${missed}, renovados ${refreshed}, anos ${dated}, erros ${errors}; ${apps.length} apps; ${Object.keys(db.prices).length} com preço`);
