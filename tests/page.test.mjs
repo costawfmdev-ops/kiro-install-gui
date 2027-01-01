@@ -354,3 +354,13 @@ test("rodapé cita o feed RSS", async () => {
   const { d } = await openPage();
   assert.match(d.getElementById("credits").innerHTML, /feed\.xml/);
 });
+
+test("celular: filtros começam recolhidos, mas continuam funcionando; no desktop ficam abertos", async () => {
+  const m = await openPage({ mobile: true });
+  assert.equal(m.d.getElementById("filters").open, false);
+  assert.ok(m.d.getElementById("hint").textContent.length > 0);      // contagem continua visível fora dos filtros
+  m.fire("dur", "short");                                            // controles seguem ativos dentro do <details> fechado
+  assert.deepEqual(m.titles(), ["Jogo Curto"]);
+  const dsk = await openPage();
+  assert.equal(dsk.d.getElementById("filters").open, true);
+});
