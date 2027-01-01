@@ -69,6 +69,10 @@ jobs:
       - name: Coletar ofertas
         run: node scripts/fetch_deals.mjs
 
+      - name: Avaliar se o ranking cumpre o objetivo (melhores jogos, não só os mais baratos)
+        continue-on-error: true
+        run: node scripts/evaluate.mjs
+
       - name: Gerar feed Atom (melhores ofertas e lista de desejos)
         continue-on-error: true
         run: node scripts/make_feed.mjs
@@ -87,7 +91,7 @@ jobs:
         run: |
           set -e
           rm -rf /tmp/pub && mkdir -p /tmp/pub/data
-          for f in deals.json history.json health.json feed.xml data/steam.json data/opencritic.json data/opencritic-index.json data/wikipedia.json data/notified.json; do
+          for f in deals.json history.json health.json evaluation.json feed.xml data/steam.json data/opencritic.json data/opencritic-index.json data/wikipedia.json data/notified.json; do
             [ -f "$f" ] && cp "$f" "/tmp/pub/$f" || true
           done
           cd /tmp/pub

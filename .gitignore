@@ -53,3 +53,4 @@ Thumbs.db
 node_modules/
 /feed.xml
 /health.json
+/evaluation.json
