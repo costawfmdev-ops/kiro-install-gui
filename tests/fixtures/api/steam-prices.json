@@ -1,0 +1,41 @@
+{
+ "292030": {
+  "success": true,
+  "data": {
+   "price_overview": {
+    "currency": "BRL",
+    "initial": 15999,
+    "final": 6399,
+    "discount_percent": 60,
+    "initial_formatted": "R$ 159,99",
+    "final_formatted": "R$ 63,99"
+   }
+  }
+ },
+ "413150": {
+  "success": true,
+  "data": {
+   "price_overview": {
+    "currency": "BRL",
+    "initial": 2499,
+    "final": 1499,
+    "discount_percent": 40,
+    "initial_formatted": "R$ 24,99",
+    "final_formatted": "R$ 14,99"
+   }
+  }
+ },
+ "1145360": {
+  "success": true,
+  "data": {
+   "price_overview": {
+    "currency": "BRL",
+    "initial": 7399,
+    "final": 1849,
+    "discount_percent": 75,
+    "initial_formatted": "R$ 73,99",
+    "final_formatted": "R$ 18,49"
+   }
+  }
+ }
+}

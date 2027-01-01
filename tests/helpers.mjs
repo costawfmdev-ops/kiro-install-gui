@@ -31,14 +31,15 @@ export function fixture() {
 }
 
 /** Abre a página no jsdom com `fetch` simulado. Retorna { w, d, fire, titles, ... }. */
-export async function openPage({ items = fixture(), hash = "", generatedAt = new Date().toISOString(), prompt = () => null, trackingSince, sources, health = null, mobile = false } = {}) {
-  const alerts = [];
+export async function openPage({ items = fixture(), hash = "", generatedAt = new Date().toISOString(), prompt = () => null, trackingSince, sources, health = null, mobile = false, prefs = null, failUrls = null } = {}) {
+  const alerts = [], urls = [];
   const data = { generatedAt, market: "BR", currency: "BRL", trackingSince: trackingSince || new Date(Date.parse(generatedAt) - 20 * 864e5).toISOString().slice(0, 10), sources: sources || { steam: generatedAt, critics: generatedAt, curatedHours: 357 }, items };
   const dom = new JSDOM(HTML, {
     url: "http://localhost/xbox-ofertas.html" + hash, runScripts: "dangerously", pretendToBeVisual: true,
     beforeParse(w) {
-      w.fetch = async u => ({ ok: true, json: async () => JSON.parse(JSON.stringify(health && /health\.json/.test(String(u)) ? health : data)) });
+      w.fetch = async u => { urls.push(String(u)); if (failUrls && failUrls.test(String(u))) return { ok: false, status: 503, json: async () => ({}) }; return { ok: true, json: async () => JSON.parse(JSON.stringify(health && /health\.json/.test(String(u)) ? health : data)) }; };
       w.alert = m => alerts.push(m); w.prompt = prompt;
+      if (prefs) w.localStorage.setItem("xbox-prefs-v1", JSON.stringify(prefs));
       if (mobile) w.matchMedia = q => ({ matches: /max-width:700px/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
     },
   });
@@ -51,5 +52,5 @@ export async function openPage({ items = fixture(), hash = "", generatedAt = new
   };
   const titles = () => [...d.querySelectorAll("article h2")].map(h => h.textContent.trim());
   const card = title => [...d.querySelectorAll("article")].find(a => a.querySelector("h2").textContent.trim() === title);
-  return { w, d, fire, titles, card, alerts, dom };
+  return { w, d, fire, titles, card, alerts, urls, dom };
 }

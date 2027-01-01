@@ -15,6 +15,13 @@ Página única `xbox-ofertas.html` (publicada pelo GitHub Pages) que ranqueia as
 
 O branch `data` é recriado a cada execução com `git push --force`, de propósito: só ele é sobrescrito, e é isso que impede o repositório de crescer 1 MB a cada 6 horas.
 
+## Avisos da lista de desejos
+
+Dois canais, que podem funcionar juntos:
+
+- **Issue do GitHub (sem segredo nenhum):** quando um jogo de `data/watchlist.json` chega ao preço-alvo, o workflow abre uma issue com o rótulo `alerta-preco`. O GitHub manda o e-mail para quem acompanha o repositório (*Watch → All activity*, ou *Custom → Issues*). Desligue com a variável `NOTIFY_ISSUE=0`.
+- **Telegram (opcional):** veja abaixo.
+
 ## Aviso por Telegram (opcional)
 
 1. Na página, use "☆ Acompanhar" nos jogos e "Exportar lista de desejos".
@@ -62,3 +69,20 @@ Cada execução grava `health.json` no branch `data` (contagens, cobertura, idad
 - **Preço cheio de referência** é o menor entre o do Xbox hoje, o do Xbox na primeira vez que vimos e o da Steam.
 - **Associação com a Steam** por nome; reedições (remaster, remake) nunca são ligadas ao original mais antigo (ano de lançamento na Steam).
 - **Crítica**: OpenCritic (Wikidata), depois Metacritic (Wikidata), depois o Metascore devolvido pela busca da Steam.
+
+## Decisões medidas com dados (e o que não valeu a pena)
+
+- **Pesos das fontes de nota** (`npm run calibrate`): com os ~400 jogos que têm as três fontes, o modelo de três indicadores estima o peso ótimo em Xbox 36% / Steam 38% / OpenCritic 25% (intervalos de 90%: 24–50%, 26–54%, 19–31%). Os pesos em uso são 35/40/25. A Steam dá notas cerca de 0,28★ acima da crítica; cada fonte é corrigida pelo seu viés (`BIAS` em `scripts/score.mjs`), para não favorecer jogos só por terem dados da Steam. Rode de novo quando a amostra crescer e atualize as constantes na página junto (`tests/consistency.test.mjs` avisa se divergirem).
+- **Duração estimada** (`scripts/hours_prior.mjs`): regressão em preço cheio, avaliações, ano e gênero, treinada nos jogos de duração conhecida. Validação cruzada (733 jogos): erro mediano ×1,55 contra ×1,65 de "preço ÷ 8", com viés ×1,0 contra ×1,18. O ganho é pequeno; o que mais melhora o ranking é ter dado real, por isso a cobertura da Steam foi ampliada (limite de 30 avaliações) e a curadoria estendida. Tags da Steam não entram no prior: só existem para jogos casados com a Steam, que já têm duração.
+- **jsDelivr não virou fonte principal:** o `deals.json` do branch `data` já sai comprimido (339 KB), o jsDelivr comprime só 11% a mais (300 KB) e tem cache de até 7 dias no navegador e 12 h na CDN, contra 5 min do endereço direto. Fica como reserva.
+- **CriticDB** como último recurso de nota cobre só ~50 jogos a mais.
+
+## Segurança e acessibilidade
+
+- **CSP restritiva** na própria página: scripts só com o hash do script atual (sem `unsafe-inline`), sem objetos, sem formulários, imagens só da CDN da loja e requisições só para as origens de dados. **Depois de editar o `<script>` da página, rode `node scripts/update_csp.mjs`**; o teste `tests/csp.test.mjs` falha se o hash estiver desatualizado.
+- **Acessibilidade:** `tests/a11y.test.mjs` roda o axe-core (rótulos, nomes de botões, ARIA, tabelas, regiões) e mede o contraste da paleta (WCAG AA, 4,5:1). Há link para pular para a lista, foco visível e estados `aria-pressed`.
+
+## Monitoramento
+
+- **Coleta:** se o workflow falhar duas vezes seguidas, abre uma issue (`coleta-falhou`); falhas seguintes comentam nela.
+- **Canário semanal** (`.github/workflows/canary.yml`): consulta uma vez cada API (Xbox, Steam, SteamSpy, Wikidata, Game Pass) com `npm run test:live` e abre uma issue (`canario-api`) se o formato mudou. Os parsers (`scripts/parsers.mjs`) também são testados com respostas reais gravadas em `tests/fixtures/api/`.

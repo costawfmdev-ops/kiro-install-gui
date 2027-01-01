@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { refPrice, quality, tierOf, rawScore, effectiveHours, DEFAULT_PREFS } from "../scripts/score.mjs";
+import { refPrice, quality, tierOf, rawScore, effectiveHours, DEFAULT_PREFS, BIAS, W_XBOX, W_STEAM, W_CRITIC } from "../scripts/score.mjs";
+import { estimateWeights } from "../scripts/calibrate.mjs";
 import { isPack, steamYear, doubtfulSteamMatch } from "../scripts/lib.mjs";
 
 const g = o => ({ id: "X", title: "Jogo", price: 40, msrp: 100, rating: 4.7, ratings: 5000, hours: 20, ...o });
@@ -33,7 +34,7 @@ test("qualidade combina fontes e redistribui pesos quando faltam", () => {
   const com = quality(g({ rating: 4.6, ratings: 5000, sr: 98, sn: 50000, critic: 90 }));
   assert.ok(com.blended > solo.blended);
   assert.ok(com.conf >= solo.conf);
-  assert.ok(Math.abs(solo.blended - solo.bayes) < 1e-12);
+  assert.ok(Math.abs(solo.blended - (solo.bayes + BIAS.xbox)) < 1e-12);      // só o Xbox: a nota é a dele, com a correção de viés
 });
 
 test("score: qualidade manda; preço e duração pesam pouco", () => {
@@ -61,4 +62,25 @@ test("steamYear e associação duvidosa (remaster x original antigo)", () => {
   assert.equal(doubtfulSteamMatch(2026, 2015, "The Witcher 3 — Remastered", "The Witcher 3 — Remastered"), false);   // Steam também é a reedição
   assert.equal(doubtfulSteamMatch(2026, 2017, "Assassin's Creed Origins", "Assassin's Creed Origins"), false);        // só republicação
   assert.equal(doubtfulSteamMatch(2026, 2016, "The Division - Definitive Edition", "The Division"), false);            // edição, mesmo jogo
+});
+
+test("pesos das fontes somam 1 e os vieses se anulam", () => {
+  assert.ok(Math.abs(W_XBOX + W_STEAM + W_CRITIC - 1) < 1e-12);
+  assert.ok(Math.abs(BIAS.xbox + BIAS.steam + BIAS.critic) < 0.02);
+});
+
+test("calibração recupera a fonte mais confiável e o viés (dados sintéticos)", () => {
+  // qualidade real ~ N(4, 0.5²); ruído: A 0.15, B 0.40, C 0.25; B tem viés +0.3
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const rows = Array.from({ length: 4000 }, () => { const t = 4 + 0.5 * gauss(); return { A: t + 0.15 * gauss(), B: t + 0.3 + 0.4 * gauss(), C: t + 0.25 * gauss() }; });
+  const r = estimateWeights(rows);
+  assert.ok(r.weights.xbox > r.weights.critic && r.weights.critic > r.weights.steam, JSON.stringify(r.weights));
+  assert.ok(Math.abs(r.weights.xbox + r.weights.steam + r.weights.critic - 1) < 1e-9);
+  assert.ok(r.bias.steam < -0.15 && r.bias.steam > -0.35, "viés da fonte B: " + r.bias.steam);       // a fonte B está acima em ~0,3 → somar ~-0,2
+});
+
+test("horas efetivas: estimativa por regressão tem teto de 40 h e não leva o desconto de confiança baixa", () => {
+  assert.equal(effectiveHours({ hours: 80, hc: "p" }, 100), 40);
+  assert.equal(effectiveHours({ hours: 20, hc: "p" }, 100), 20);
 });

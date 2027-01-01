@@ -25,3 +25,10 @@ for (const [nome, items, tracking] of [["fixture", fixture(), undefined], ["inst
     assert.ok(checked >= items.length * 0.99);
   });
 }
+
+test("coreTitle da página é idêntico ao core() dos scripts para todos os títulos reais", async () => {
+  const { core } = await import("../scripts/lib.mjs");
+  const { w } = await openPage({ items: snap.items.slice(0, 3), trackingSince: snap.trackingSince });
+  const bad = snap.items.filter(g => w.XO.coreTitle(g.title) !== core(g.title)).map(g => g.title);
+  assert.deepEqual(bad, []);
+});

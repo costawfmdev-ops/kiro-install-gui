@@ -1,0 +1,401 @@
+{
+ "channels": {
+  "BROWSE": {
+   "channelKey": "BROWSE",
+   "products": [
+    {
+     "productId": "BNKDKQXMXRR2"
+    },
+    {
+     "productId": "9NPKFN7M233T"
+    },
+    {
+     "productId": "C5610G5KX0D6"
+    },
+    {
+     "productId": "9NW4ZP84H25L"
+    },
+    {
+     "productId": "BQQWKGXZGJ17"
+    },
+    {
+     "productId": "SEMDESCONTO"
+    },
+    {
+     "productId": "NAOJOGO"
+    }
+   ],
+   "totalItems": 18298,
+   "encodedCT": "eyJIYXNNb3JlIjp0cnVlLCJTa2lwQ291bnQiOjI1LCJUb3RhbENvdW50IjoxODI5OCwiUHJldmlvdXNQYWdlUHJvZHVjdElkcyI6WyJDNTYxMEc1S1gwRDYiLCJCTktES1FYTVhSUjIiLCJCUVFXS0dYWkdKMTciLCJCV1ZCTkNNRjIyWksiLCI5TlBLRk43TTIzM1QiLCI5UEpSU01KNVBTRDEiLCI5TjlaNFMxUkQzOTciLCJCUUcxNjJGMDRUMkwiLCJCV1RUVzUzTTVCOTgiLCI5TjQ0MkRNMk1ENkYiLCJCUEw2OFQwWEs5NlciLCJCUDE1U0YxN0xIMTMiLCI5TlpLSjE3QkJINTAiLCI5TjJXMDNLWjU3NzYiLCI5UEQ1QkZOWjRWN0siLCI5Tk1HUDZTNk5KUFIiLCJCV1g3Uzk0UzJMTUoiLCI5Tlc0WlA4NEgyNUwiLCJCUENMMFRYQ0dKMVciLCI5TVcxMEdYMTQwTjEiLCJDM0w0SjNIN0gxMlIiLCJCUVhUUzBTWDRXME4iLCI5UDE3S0pMU0NSNTkiLCJCVkgyUjJTQldMNTEiLCJDNFM2MEZQV0Y0WE4iXX0="
+  }
+ },
+ "productSummaries": {
+  "0": {
+   "productId": "BNKDKQXMXRR2",
+   "title": "Skate 3",
+   "productKind": "Game",
+   "specificPrices": {
+    "purchaseable": [
+     {
+      "skuId": "0001",
+      "availabilityId": "9VBWFGDSRBC8",
+      "discountPercentage": 90,
+      "eligibilityInfo": {
+       "eligibility": "None",
+       "type": "Unknown"
+      },
+      "availabilityActions": [
+       "Details",
+       "Fulfill",
+       "Purchase",
+       "Browse",
+       "Curate",
+       "Redeem"
+      ],
+      "endDateUtc": "01/07/2027 09:59:59",
+      "hasXPriceOffer": false,
+      "listPrice": 7.9,
+      "msrp": 79,
+      "currency": "BRL"
+     }
+    ],
+    "giftable": [],
+    "totalPurchaseablePricesCount": 1
+   },
+   "averageRating": 4.6,
+   "ratingCount": 561,
+   "categories": [
+    "Esportes"
+   ],
+   "publisherName": "Electronic Arts",
+   "releaseDate": "2014-09-23T00:00:00.0000000Z",
+   "availableOn": [
+    "XboxOne",
+    "XboxSeriesX",
+    "XCloud"
+   ],
+   "includedWithPassesProductIds": [
+    "CFQ7TTC0K5DH"
+   ],
+   "images": {
+    "boxArt": {
+     "url": "https://store-images.s-microsoft.com/image/apps.25388.68005754082254855.39795a60-73cf-4461-87d9-7f112c30c43c.7d99d88b-5b61-4951-9de7-34e5ddad1df2",
+     "width": 1080,
+     "height": 1080
+    }
+   }
+  },
+  "1": {
+   "productId": "9NPKFN7M233T",
+   "title": "Pacote Mortal Kombat 11 Ultimate + Injustice 2 Ed. Lendária",
+   "productKind": "Game",
+   "specificPrices": {
+    "purchaseable": [
+     {
+      "skuId": "0010",
+      "availabilityId": "9S0KFR4KZJC1",
+      "discountPercentage": 90,
+      "eligibilityInfo": {
+       "eligibility": "None",
+       "type": "Unknown"
+      },
+      "availabilityActions": [
+       "Details",
+       "Purchase",
+       "Browse",
+       "Curate",
+       "Redeem"
+      ],
+      "endDateUtc": "01/07/2027 09:59:59",
+      "hasXPriceOffer": false,
+      "listPrice": 44.9,
+      "msrp": 449,
+      "currency": "BRL"
+     }
+    ],
+    "giftable": [],
+    "totalPurchaseablePricesCount": 1
+   },
+   "averageRating": 4.1,
+   "ratingCount": 2231,
+   "categories": [
+    "Luta"
+   ],
+   "publisherName": "Warner Bros. Interactive Entertainment",
+   "releaseDate": "2021-03-25T03:00:00.0000000Z",
+   "availableOn": [
+    "XboxOne",
+    "XboxSeriesX"
+   ],
+   "includedWithPassesProductIds": [],
+   "images": {
+    "boxArt": {
+     "url": "https://store-images.s-microsoft.com/image/apps.45178.13792213938743512.bd91b2c1-db40-4d72-8440-88232c27c7cc.753d3566-fde3-4d22-bbda-8d4925d5f6a8",
+     "width": 1080,
+     "height": 1080
+    }
+   }
+  },
+  "2": {
+   "productId": "C5610G5KX0D6",
+   "title": "Battlefield 4™ Premium Edition",
+   "productKind": "Game",
+   "specificPrices": {
+    "purchaseable": [
+     {
+      "skuId": "0001",
+      "availabilityId": "9VHBCL9VZ43W",
+      "discountPercentage": 95,
+      "eligibilityInfo": {
+       "eligibility": "None",
+       "type": "Unknown"
+      },
+      "availabilityActions": [
+       "Details",
+       "Purchase",
+       "Browse",
+       "Curate",
+       "Redeem"
+      ],
+      "endDateUtc": "01/07/2027 09:59:59",
+      "hasXPriceOffer": false,
+      "listPrice": 7.95,
+      "msrp": 159,
+      "currency": "BRL"
+     }
+    ],
+    "giftable": [],
+    "totalPurchaseablePricesCount": 1
+   },
+   "averageRating": 4.5,
+   "ratingCount": 6808,
+   "categories": [
+    "Jogos de tiros"
+   ],
+   "publisherName": "Electronic Arts",
+   "releaseDate": "2014-10-21T00:00:00.0000000Z",
+   "availableOn": [
+    "XboxOne",
+    "XboxSeriesX"
+   ],
+   "includedWithPassesProductIds": [],
+   "images": {
+    "boxArt": {
+     "url": "https://store-images.s-microsoft.com/image/apps.8372.67042979280693273.43c77eda-5631-4533-8def-815848101ca4.e59a9ae5-7b60-450a-b2ba-5dedf9c4d41c",
+     "width": 1080,
+     "height": 1080
+    }
+   }
+  },
+  "3": {
+   "productId": "9NW4ZP84H25L",
+   "title": "Heads Up! Phones Down Edition",
+   "productKind": "Game",
+   "specificPrices": {
+    "purchaseable": [
+     {
+      "skuId": "0010",
+      "availabilityId": "B2P8V7NXCP1H",
+      "discountPercentage": 95.00169,
+      "eligibilityInfo": {
+       "eligibility": "None",
+       "type": "Unknown"
+      },
+      "availabilityActions": [
+       "Details",
+       "Fulfill",
+       "Purchase",
+       "Browse",
+       "Curate",
+       "Redeem"
+      ],
+      "endDateUtc": "01/07/2027 09:59:59",
+      "hasXPriceOffer": false,
+      "listPrice": 7.37,
+      "msrp": 147.45,
+      "currency": "BRL"
+     }
+    ],
+    "giftable": [],
+    "totalPurchaseablePricesCount": 1
+   },
+   "averageRating": 5,
+   "ratingCount": 2,
+   "categories": [
+    "Cartas e tabuleiro",
+    "Família e crianças",
+    "Desafios",
+    "Palavras",
+    "Educativo"
+   ],
+   "publisherName": "Aspyr",
+   "releaseDate": "2023-11-09T17:00:00.0000000Z",
+   "availableOn": [
+    "XboxOne",
+    "XboxSeriesX"
+   ],
+   "includedWithPassesProductIds": [],
+   "images": {
+    "boxArt": {
+     "url": "https://store-images.s-microsoft.com/image/apps.40406.14456145695298783.d96ea9b8-7fe0-42da-9206-8b7cfcf09b69.8c9d5159-54a6-44e2-b65b-3ee0de8894b5",
+     "width": 2160,
+     "height": 2160
+    }
+   }
+  },
+  "4": {
+   "productId": "BQQWKGXZGJ17",
+   "title": "Injustice™2 - Edição Lendária",
+   "productKind": "Game",
+   "specificPrices": {
+    "purchaseable": [
+     {
+      "skuId": "0001",
+      "availabilityId": "9QFD6JM4W47H",
+      "discountPercentage": 90,
+      "eligibilityInfo": {
+       "eligibility": "None",
+       "type": "Unknown"
+      },
+      "availabilityActions": [
+       "Details",
+       "Purchase",
+       "Browse",
+       "Curate",
+       "Redeem"
+      ],
+      "endDateUtc": "01/07/2027 09:59:59",
+      "hasXPriceOffer": false,
+      "listPrice": 19.9,
+      "msrp": 199,
+      "currency": "BRL"
+     }
+    ],
+    "giftable": [],
+    "totalPurchaseablePricesCount": 1
+   },
+   "averageRating": 4.5,
+   "ratingCount": 214,
+   "categories": [
+    "Luta"
+   ],
+   "publisherName": "Warner Bros. Games",
+   "releaseDate": "2018-03-27T00:00:00.0000000Z",
+   "availableOn": [
+    "XboxOne",
+    "XboxSeriesX",
+    "XCloud"
+   ],
+   "includedWithPassesProductIds": [],
+   "images": {
+    "boxArt": {
+     "url": "https://store-images.s-microsoft.com/image/apps.4855.68686812827552802.8be2e1b9-aae3-44fb-baa1-94ec02ae1ea8.edac720c-19a5-4d14-87b2-624bb24050e1",
+     "width": 1080,
+     "height": 1080
+    }
+   }
+  },
+  "5": {
+   "productId": "SEMDESCONTO",
+   "title": "Battlefield 4™ Premium Edition",
+   "productKind": "Game",
+   "specificPrices": {
+    "purchaseable": [
+     {
+      "skuId": "0001",
+      "availabilityId": "9VHBCL9VZ43W",
+      "discountPercentage": 0,
+      "eligibilityInfo": {
+       "eligibility": "None",
+       "type": "Unknown"
+      },
+      "availabilityActions": [
+       "Details",
+       "Purchase",
+       "Browse",
+       "Curate",
+       "Redeem"
+      ],
+      "endDateUtc": "01/07/2027 09:59:59",
+      "hasXPriceOffer": false,
+      "listPrice": 7.95,
+      "msrp": 7.95,
+      "currency": "BRL"
+     }
+    ],
+    "giftable": [],
+    "totalPurchaseablePricesCount": 1
+   },
+   "averageRating": 4.5,
+   "ratingCount": 6808,
+   "categories": [
+    "Jogos de tiros"
+   ],
+   "publisherName": "Electronic Arts",
+   "releaseDate": "2014-10-21T00:00:00.0000000Z",
+   "availableOn": [
+    "XboxOne",
+    "XboxSeriesX"
+   ],
+   "includedWithPassesProductIds": [],
+   "images": {
+    "boxArt": {
+     "url": "https://store-images.s-microsoft.com/image/apps.8372.67042979280693273.43c77eda-5631-4533-8def-815848101ca4.e59a9ae5-7b60-450a-b2ba-5dedf9c4d41c",
+     "width": 1080,
+     "height": 1080
+    }
+   }
+  },
+  "6": {
+   "productId": "NAOJOGO",
+   "title": "Battlefield 4™ Premium Edition",
+   "productKind": "Durable",
+   "specificPrices": {
+    "purchaseable": [
+     {
+      "skuId": "0001",
+      "availabilityId": "9VHBCL9VZ43W",
+      "discountPercentage": 95,
+      "eligibilityInfo": {
+       "eligibility": "None",
+       "type": "Unknown"
+      },
+      "availabilityActions": [
+       "Details",
+       "Purchase",
+       "Browse",
+       "Curate",
+       "Redeem"
+      ],
+      "endDateUtc": "01/07/2027 09:59:59",
+      "hasXPriceOffer": false,
+      "listPrice": 7.95,
+      "msrp": 159,
+      "currency": "BRL"
+     }
+    ],
+    "giftable": [],
+    "totalPurchaseablePricesCount": 1
+   },
+   "averageRating": 4.5,
+   "ratingCount": 6808,
+   "categories": [
+    "Jogos de tiros"
+   ],
+   "publisherName": "Electronic Arts",
+   "releaseDate": "2014-10-21T00:00:00.0000000Z",
+   "availableOn": [
+    "XboxOne",
+    "XboxSeriesX"
+   ],
+   "includedWithPassesProductIds": [],
+   "images": {
+    "boxArt": {
+     "url": "https://store-images.s-microsoft.com/image/apps.8372.67042979280693273.43c77eda-5631-4533-8def-815848101ca4.e59a9ae5-7b60-450a-b2ba-5dedf9c4d41c",
+     "width": 1080,
+     "height": 1080
+    }
+   }
+  }
+ }
+}

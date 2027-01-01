@@ -317,7 +317,9 @@ test("capas usam a CDN da loja, lazy e somem se falharem", async () => {
   const { card } = await openPage({ items: [mk("I", "Com Capa", { img: "apps.1.2.3.4" })] });
   const img = card("Com Capa").querySelector("img.cover");
   assert.match(img.getAttribute("src"), /^https:\/\/store-images\.s-microsoft\.com\/image\/apps\.1\.2\.3\.4\?w=128/);
-  assert.equal(img.getAttribute("loading"), "lazy"); assert.match(img.getAttribute("onerror"), /display='none'/);
+  assert.equal(img.getAttribute("loading"), "lazy"); assert.equal(img.getAttribute("onerror"), null);       // CSP proíbe handler inline
+  img.dispatchEvent(new (card("Com Capa").ownerDocument.defaultView.Event)("error"));                       // capa que falha some (listener delegado)
+  assert.equal(img.style.display, "none");
   assert.equal((await openPage({ items: [mk("J", "Sem Capa")] })).card("Sem Capa").querySelector("img"), null);
 });
 
@@ -363,4 +365,69 @@ test("celular: filtros começam recolhidos, mas continuam funcionando; no deskto
   assert.deepEqual(m.titles(), ["Jogo Curto"]);
   const dsk = await openPage();
   assert.equal(dsk.d.getElementById("filters").open, true);
+});
+
+/* ---- colar lista de jogos que tenho ---- */
+test("colar lista: marca por título-base (todas as edições), ignora numeração, colchetes e colunas", async () => {
+  const items = [...fixture(), { id: "GOTY", k: "jogo caro", title: "Jogo Caro Edição Deluxe", price: 300, msrp: 400, rating: 4.8, ratings: 5000, hours: 30, genre: "Ação" }];
+  const { d, titles, w } = await openPage({ items });
+  d.getElementById("pastebtn").click();
+  assert.equal(d.getElementById("pastebox").hidden, false);
+  d.getElementById("pastetext").value = "1. Jogo Caro\nJogo Curto\t2020\n[PC] Jogo Otimo (Xbox One)\nNão Existe No Catálogo\n\n";
+  d.getElementById("pasteok").click();
+  const t = titles();
+  for (const nome of ["Jogo Caro", "Jogo Caro Edição Deluxe", "Jogo Curto", "Jogo Otimo"]) assert.ok(!t.includes(nome), `${nome} deveria ter sumido`);
+  assert.ok(t.includes("Jogo Ruim"));
+  assert.match(d.getElementById("pasteout").textContent, /4 título\(s\) lido\(s\): 3 estão em promoção/);
+  assert.match(d.getElementById("pasteout").textContent, /Não Existe No Catálogo/);
+  assert.equal(d.getElementById("ownn").textContent, "4");
+  assert.ok(JSON.parse(w.localStorage.getItem("xbox-prefs-v1")).ownedK.includes("jogo caro"));
+});
+
+test("lista colada vale para jogos que entrarem em promoção depois e pode ser esquecida", async () => {
+  const novo = { id: "NOVO", k: "jogo futuro", title: "Jogo Futuro", price: 20, msrp: 100, rating: 4.7, ratings: 3000, hours: 20, genre: "Ação" };
+  const a = await openPage({ items: [...fixture(), novo], prefs: { ownedK: ["jogo futuro"] } });
+  assert.ok(!a.titles().includes("Jogo Futuro"));
+  a.fire("showown", true); assert.ok(a.titles().includes("Jogo Futuro"));
+  a.fire("showown", false);
+  a.d.getElementById("pasteclear").click(); assert.ok(a.titles().includes("Jogo Futuro"));
+});
+
+test("colar lista vazia avisa e não altera nada", async () => {
+  const { d } = await openPage();
+  d.getElementById("pastetext").value = "   \n\n"; d.getElementById("pasteok").click();
+  assert.match(d.getElementById("pasteout").textContent, /Nenhum título encontrado/);
+  assert.equal(d.getElementById("ownn").textContent, "0");
+});
+
+/* ---- dados: endereço principal e reserva ---- */
+test("dados: tenta o branch data primeiro e cai para o jsDelivr se falhar", async () => {
+  const ok = await openPage();
+  assert.match(ok.urls[0], /^https:\/\/raw\.githubusercontent\.com\/.+\/data\/deals\.json/);
+  const fb = await openPage({ failUrls: /raw\.githubusercontent\.com\/.+deals\.json/ });
+  const deals = fb.urls.filter(u => /deals\.json/.test(u));
+  assert.match(deals[0], /raw\.githubusercontent/); assert.match(deals[1], /cdn\.jsdelivr\.net\/gh\/.+@data\/deals\.json/);
+  assert.match(fb.d.getElementById("status").textContent, /Xbox Store/);             // carregou mesmo assim
+});
+
+/* ---- estimativas e fontes de crítica ---- */
+test("duração estimada por regressão: '~', tooltip, sem desconto e teto de 40 h", async () => {
+  const { card, w } = await openPage({ items: [mk("E", "Só Estimativa", { hours: 55, hsrc: "p", hc: "p" }), mk("F", "Curada Longa", { hours: 55, hsrc: "c", hc: "m" })] });
+  assert.match(card("Só Estimativa").textContent, /Duração: ~55 h/);
+  const g = w.XO.all().find(x => x.id === "E"), f = w.XO.all().find(x => x.id === "F");
+  assert.equal(g.hoursKnown, false); assert.equal(g.he, 40); assert.equal(f.he, 55);
+  assert.match(card("Só Estimativa").querySelector("[title*='regressão']").getAttribute("title"), /teto de 40 h/);
+});
+
+test("CriticDB aparece como última fonte de crítica", async () => {
+  const { card } = await openPage({ items: [mk("C", "Só CriticDB", { critic: 72, src: "cdb" })] });
+  assert.match(card("Só CriticDB").textContent, /CriticDB: 72/);
+});
+
+test("correção de viés e pesos calibrados: Steam não dá vantagem só por existir", async () => {
+  // mesma avaliação dos usuários do Xbox; a Steam (mais generosa) não pode empurrar o jogo para cima sem a crítica concordar
+  const items = [mk("S0", "Sem Steam", { rating: 4.2 }), mk("S1", "Com Steam Igual", { rating: 4.2, sr: 84, sn: 20000 })];      // 84% positivas = 4,2★ na escala
+  const { w } = await openPage({ items });
+  const [a, b] = ["S0", "S1"].map(id => w.XO.all().find(g => g.id === id).blended);
+  assert.ok(Math.abs(a - b) < 0.15, `diferença de ${(b - a).toFixed(2)}★ por existir na Steam`);
 });

@@ -1,0 +1,49 @@
+{
+ "total": 10,
+ "items": [
+  {
+   "type": "app",
+   "name": "Hades II",
+   "id": 1145350,
+   "price": {
+    "currency": "BRL",
+    "initial": 8899,
+    "final": 5339
+   },
+   "metascore": "94"
+  },
+  {
+   "type": "app",
+   "name": "Hades",
+   "id": 1145360,
+   "price": {
+    "currency": "BRL",
+    "initial": 7399,
+    "final": 1849
+   },
+   "metascore": "93"
+  },
+  {
+   "type": "app",
+   "name": "Hades II Original Soundtrack",
+   "id": 2950840,
+   "price": {
+    "currency": "BRL",
+    "initial": 3299,
+    "final": 1979
+   },
+   "metascore": ""
+  },
+  {
+   "type": "app",
+   "name": "Hades Original Soundtrack",
+   "id": 1206340,
+   "price": {
+    "currency": "BRL",
+    "initial": 3299,
+    "final": 824
+   },
+   "metascore": ""
+  }
+ ]
+}
