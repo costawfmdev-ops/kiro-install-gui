@@ -112,3 +112,21 @@ A coleta segue o que o site permite tecnicamente: o `robots.txt` só proíbe `/p
 
 - Saíram `scripts/fetch_critics.mjs` e `data/critics.json` (notas, IDs e os "só CriticDB" vinham de lá) e a 2ª tentativa de casar jogos com a Steam pelo ID do Wikidata, que resolvia poucas dezenas de títulos. A busca da loja da Steam é agora a única forma de casar.
 - Em troca, a cobertura de nota da crítica subiu: 44% para 54% das ofertas, e de 61% para 83% dos jogos com 300+ avaliações; o OpenCritic direto passou de 1.315 para 1.680 jogos.
+
+## Decisão de compra (tela "Compre agora")
+
+O objetivo do projeto é dizer **quais bons jogos vale comprar agora**, não listar os mais baratos. A tela inicial faz isso em quatro partes.
+
+- **Recomendações:** "Compre agora" (até 12 jogos, sem pacotes, na edição mais barata, sem os que você tem), "Novidades desde a última visita", "Vale esperar" e "Incluídos no Game Pass". A lista completa com filtros continua em "Todas as ofertas". Um link com filtros (`#dmin=50`) abre direto a lista completa.
+- **Veredito por jogo:** `verdictOf` em `xbox-ofertas.html`. *Comprar agora*: faixa imperdível, ou muito boa com confiança média ou alta. *Vale esperar*: só com 14+ dias de histórico, faixa bom ou melhor, e o jogo já esteve 10% mais barato ou o preço está nos 40% mais altos do período. *Está no Game Pass*: em algum plano quando você não assina nenhum. *Já na sua assinatura*: no plano que você escolheu. *Considerar*, *Evitar* (faixa fraca) e *Poucos dados*. A linha de motivo mostra nota e fontes, desconto, momento e duração.
+- **Confiança:** alta com 3+ fontes de nota e índice 0,8+; baixa com uma fonte só ou índice abaixo de 0,5; média no resto. "Poucos dados" (índice abaixo de 0,4) fica oculto na lista completa, a não ser com a opção ou com busca.
+- **Evento de promoção:** 91% das ofertas costumam terminar na mesma data. Quando mais da metade termina junto, a tela mostra um aviso único ("termina em N dias") e não repete "acaba em" em cada jogo.
+- **Meu perfil:** 4 perguntas (assinatura, preço máximo por jogo, duração, gêneros favoritos), guardadas só no navegador e puláveis.
+- **Novidades:** o navegador guarda os preços da visita anterior (renovados depois de 6 h) e marca "novo" e "caiu de R$ X". Na primeira visita não há o que comparar.
+
+### Como medimos se o ranking serve ao objetivo
+
+`scripts/evaluate.mjs` roda no workflow depois da coleta e grava `evaluation.json` (no branch `data`) e avisos no `health.json`.
+
+1. **Comparação com ordenações ingênuas.** Nota média do OpenCritic do topo 20 e topo 100 por nosso score, por maior desconto e por menor preço. O OpenCritic é um dos componentes da nota, então a medida só vale como checagem grosseira, e só para jogos que têm nota dele. Na primeira medida: topo 20 com média 90,3 (100% com nota 80+, nenhum abaixo de 60) contra 72,2 por desconto e 69,0 por preço. O aviso dispara se menos de 90% do topo 20 tiver 80+ ou se a vantagem cair abaixo de 8 pontos.
+2. **Seus rótulos.** Em cada card, 👍 Compraria / 👎 Não compraria (jogos que você não tem) e 👍 Valeu a pena / 👎 Não valeu (jogos que você tem). "Exportar avaliações" baixa um `labels.json` no formato `[{"k","title","label"}]` com `label` em `compraria`, `nao`, `valeu` ou `nao-valeu`. Salve em `data/labels.json` e o `evaluate.mjs` calcula o AUC aos pares (chance de um jogo "bom" ter score maior que um "ruim") e a precisão no topo 10. Com 10+ jogos (3+ de cada classe) e AUC abaixo de 0,7, entra um aviso no painel de saúde.

@@ -39,7 +39,7 @@ export async function openPage({ items = fixture(), hash = "", generatedAt = new
     beforeParse(w) {
       w.fetch = async u => { urls.push(String(u)); if (failUrls && failUrls.test(String(u))) return { ok: false, status: 503, json: async () => ({}) }; return { ok: true, json: async () => JSON.parse(JSON.stringify(health && /health\.json/.test(String(u)) ? health : data)) }; };
       w.alert = m => alerts.push(m); w.prompt = prompt;
-      if (prefs) w.localStorage.setItem("xbox-prefs-v1", JSON.stringify(prefs));
+      w.localStorage.setItem("xbox-prefs-v1", JSON.stringify({ mode: "all", profile: { done: true }, ...(prefs || {}) }));   // testes antigos esperam a lista completa e sem onboarding
       if (mobile) w.matchMedia = q => ({ matches: /max-width:700px/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
     },
   });
