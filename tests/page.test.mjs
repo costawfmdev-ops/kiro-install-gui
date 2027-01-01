@@ -227,3 +227,130 @@ test("bônus de melhor faixa do histórico (pp>=90) entra no fator de promoção
   assert.equal(h.atLow, false);
   assert.ok(Math.abs(g.dfac / h.dfac - 1.1) < 1e-9);
 });
+
+/* ---- pacotes, faixas, preço cheio cruzado, críticas de reserva ---- */
+const mk = (id, title, o = {}) => ({ id, k: title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(), title, price: 30, msrp: 100, rating: 4.7, ratings: 5000, genre: "Ação", released: "2019-05-01", platforms: ["PC"], hours: 20, hsrc: "c", hc: "m", ...o });
+
+test("pacotes ficam numa lista própria, com score e posição só entre pacotes", async () => {
+  const items = [mk("G1", "Jogo Um"), mk("G2", "Jogo Dois", { rating: 4.0 }), mk("P1", "Coleção Tripla", { pack: 1 }), mk("P2", "Bundle Duplo", { pack: 1, rating: 3.9 })];
+  const { d, fire, titles, card, w } = await openPage({ items });
+  assert.deepEqual(titles().sort(), ["Jogo Dois", "Jogo Um"]);
+  fire("kind", "packs");
+  assert.deepEqual(titles().sort(), ["Bundle Duplo", "Coleção Tripla"]);
+  assert.match(card("Coleção Tripla").textContent, /#1 entre pacotes/);
+  assert.equal(w.XO.all().find(g => g.id === "P1").score, 100);        // melhor pacote = 100, mesmo que perca dos jogos
+  fire("kind", "all");
+  assert.equal(titles().length, 4);
+  assert.match(w.location.hash, /kind=all/);
+});
+
+test("filtro de faixa mínima usa critérios absolutos", async () => {
+  const items = [mk("A", "Imperdível", { rating: 4.9, price: 30 }), mk("B", "Bom", { rating: 4.1, price: 65, msrp: 100 }), mk("C", "Fraco", { rating: 2.9, price: 10 })];
+  const { fire, titles, card } = await openPage({ items });
+  assert.match(card("Imperdível").textContent, /Imperdível/);
+  fire("tiermin", "imperdivel"); assert.deepEqual(titles(), ["Imperdível"]);
+  fire("tiermin", "bom"); assert.deepEqual(titles().sort(), ["Bom", "Imperdível"]);
+  fire("tiermin", ""); assert.equal(titles().length, 3);
+});
+
+test("preço cheio menor na Steam reduz o desconto e mostra a tag", async () => {
+  const items = [mk("S", "Com Steam Barata", { price: 60, msrp: 200, sm: 120, sp: 90 })];
+  const { card, w } = await openPage({ items });
+  const g = w.XO.all()[0];
+  assert.equal(g.msrp, 120); assert.equal(g.disc, 50);                  // 50% sobre R$ 120, e não 70% sobre R$ 200
+  assert.match(card("Com Steam Barata").textContent, /preço cheio menor na Steam/);
+});
+
+test("Metascore da Steam aparece como reserva da crítica", async () => {
+  const { card } = await openPage({ items: [mk("M", "Só Metascore Steam", { critic: 88, src: "sm" })] });
+  assert.match(card("Só Metascore Steam").textContent, /Metacritic \(Steam\): 88/);
+});
+
+/* ---- parecidos com o que curti ---- */
+const tagged = () => [
+  mk("T1", "Souls Um", { tags: ["Souls-like", "Action RPG", "Dark Fantasy", "Difficult"] }),
+  mk("T2", "Souls Dois", { tags: ["Souls-like", "Dark Fantasy", "Difficult", "Atmospheric"], rating: 4.5 }),
+  mk("T3", "Fazenda Feliz", { tags: ["Farming Sim", "Relaxing", "Cute", "Casual"], rating: 4.75 }),
+  mk("T4", "Sem Tags", { rating: 4.7 }),
+];
+
+test("♡ Curti: ordenação 'Para mim' favorece jogos com tags parecidas", async () => {
+  const { d, fire, titles, card, w } = await openPage({ items: tagged() });
+  fire("sort", "forme");
+  assert.match(d.getElementById("hint").textContent, /marque jogos com ♡ Curti/);      // sem curtidos, volta ao score
+  card("Souls Um").querySelector("[data-like]").click();
+  assert.equal(d.getElementById("likedn").textContent, "1");
+  fire("sort", "forme");
+  const t = titles();
+  assert.ok(t.indexOf("Souls Dois") < t.indexOf("Fazenda Feliz"), "parecido deve ficar na frente: " + t);
+  const sim = id => w.XO.all().find(g => g.id === id).sim;
+  assert.ok(sim("T2") > 0.3); assert.ok(sim("T3") === 0); assert.equal(sim("T4"), null);
+  assert.match(card("Souls Dois").textContent, /parecido \d+%/);
+  d.getElementById("clearliked").click();
+  assert.equal(d.getElementById("likedn").textContent, "0");
+});
+
+test("curtidos persistem e voltam depois de recarregar", async () => {
+  const p1 = await openPage({ items: tagged() });
+  p1.card("Souls Um").querySelector("[data-like]").click();
+  const prefs = p1.w.localStorage.getItem("xbox-prefs-v1");
+  assert.ok(JSON.parse(prefs).liked["souls um"].includes("Souls-like"));
+});
+
+/* ---- vale esperar? ---- */
+test("veredito 'vale esperar?' depende do histórico e exige 14 dias", async () => {
+  const items = [
+    mk("W1", "Já Foi Mais Barato", { price: 50, low: 30, ph: [[0, 50], [3, null], [8, 30], [12, null], [18, 50]] }),
+    mk("W2", "No Mínimo", { price: 30, ph: [[0, 40], [5, null], [15, 30]] }),
+  ];
+  const { card, w } = await openPage({ items });          // 20 dias de coleta
+  assert.match(card("Já Foi Mais Barato").textContent, /Já esteve a R\$\s*30,00/);
+  assert.match(card("Já Foi Mais Barato").textContent, /pode valer esperar/);
+  assert.match(card("Já Foi Mais Barato").textContent, /Promoções vistas: 3 em 20 dias/);
+  assert.match(card("No Mínimo").textContent, /menor preço visto no período/);
+  const novo = await openPage({ items, trackingSince: new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10) });
+  assert.equal(novo.w.XO.waitVerdict(novo.w.XO.all()[0]), "");
+});
+
+/* ---- capas, tabela, celular, saúde dos dados ---- */
+test("capas usam a CDN da loja, lazy e somem se falharem", async () => {
+  const { card } = await openPage({ items: [mk("I", "Com Capa", { img: "apps.1.2.3.4" })] });
+  const img = card("Com Capa").querySelector("img.cover");
+  assert.match(img.getAttribute("src"), /^https:\/\/store-images\.s-microsoft\.com\/image\/apps\.1\.2\.3\.4\?w=128/);
+  assert.equal(img.getAttribute("loading"), "lazy"); assert.match(img.getAttribute("onerror"), /display='none'/);
+  assert.equal((await openPage({ items: [mk("J", "Sem Capa")] })).card("Sem Capa").querySelector("img"), null);
+});
+
+test("visual em tabela mostra as mesmas ações e vai para a URL", async () => {
+  const { d, fire, titles, w } = await openPage();
+  fire("view", "table");
+  assert.ok(d.querySelector("table.tb")); assert.equal(d.querySelectorAll("article").length, 0);
+  assert.ok(d.querySelectorAll("table.tb tbody tr").length >= 8);
+  assert.ok(d.querySelector("table.tb [data-own]") && d.querySelector("table.tb [data-watch]") && d.querySelector("table.tb [data-like]"));
+  assert.match(w.location.hash, /view=table/);
+  d.querySelector("table.tb [data-own]").click();                     // as ações continuam funcionando na tabela
+  assert.equal(d.getElementById("ownn").textContent, "1");
+  fire("view", "cards"); assert.ok(d.querySelectorAll("article").length > 0);
+});
+
+test("layout responsivo: há regras para telas estreitas", async () => {
+  const { d } = await openPage();
+  const css = d.querySelector("style").textContent;
+  assert.match(css, /@media \(max-width:700px\)/);
+  assert.match(d.querySelector('meta[name="viewport"]').content, /width=device-width/);
+});
+
+test("painel de saúde: avisos aparecem no banner", async () => {
+  const { d } = await openPage({ health: { warnings: ["Jogos casados com a Steam caíram de 800 para 500"] } });
+  await new Promise(r => setTimeout(r, 200));
+  assert.match(d.getElementById("banner").textContent, /Saúde dos dados/);
+  assert.match(d.getElementById("banner").textContent, /caíram de 800 para 500/);
+  const ok = await openPage({ health: { warnings: [] } });
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal(ok.d.getElementById("banner").style.display, "none");
+});
+
+test("rodapé cita o feed RSS", async () => {
+  const { d } = await openPage();
+  assert.match(d.getElementById("credits").innerHTML, /feed\.xml/);
+});
