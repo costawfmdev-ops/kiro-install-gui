@@ -9,7 +9,7 @@ const pad = n => String(n).padStart(2, "0");
 const endsIn = days => { const d = new Date(Date.now() + days * 864e5); return `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}/${d.getUTCFullYear()} 12:00:00`; };
 const mk = (id, title, over = {}) => ({ id, k: title.toLowerCase(), title, price: 30, msrp: 100, rating: 4.8, ratings: 5000, genre: "Ação", released: "2019-05-01", hours: 20, hsrc: "c", hc: "m", sid: 1, sn: 20000, sr: 96, critic: 90, cc: 40, src: "oc", ...over });
 const picksTitles = d => [...d.querySelectorAll("article.pick h3")].map(h => h.textContent.trim());
-const sectionTitles = d => [...d.querySelectorAll(".ps h2")].map(h => h.firstChild.textContent);
+const sectionTitles = d => [...d.querySelectorAll(".ps h2")].map(h => h.firstChild.textContent.trim());
 
 test("veredito: comprar, esperar, game pass, poucos dados, evitar", async () => {
   const p = await openPage({ items: [mk("a", "Otimo"), mk("b", "Ruim", { rating: 2.5, sr: 40, critic: 50, sid: 1 })] });

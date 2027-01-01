@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dqoW96dvP7WkWfjknVX8FzkWHGORYOg5oKZpHQt0vA4='; style-src 'unsafe-inline'; img-src https://store-images.s-microsoft.com; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://costawfmdev-ops.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-v9Y5wY+Rrj0ZIFz5zixIbnglP5Aui8n//zW1dH1+NY0='; style-src 'unsafe-inline'; img-src https://store-images.s-microsoft.com; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://costawfmdev-ops.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Ofertas Xbox · bons jogos em promoção</title>
 <style>
@@ -785,7 +785,7 @@ function pickHtml(g, ctx){
 }
 function sectionHtml(id, title, note, games, ctx){
   if(!games.length) return "";
-  return `<section class="ps" aria-labelledby="ps-${id}"><h2 id="ps-${id}">${title}<span class="hint">${note}</span></h2><div class="pg">${games.map(g=>pickHtml(g,ctx)).join("")}</div></section>`;
+  return `<section class="ps" aria-labelledby="ps-${id}"><h2 id="ps-${id}">${title} <span class="hint">${note}</span></h2><div class="pg">${games.map(g=>pickHtml(g,ctx)).join("")}</div></section>`;
 }
 function pickSections(ctx){
   const dur = PREFS.durPref;
