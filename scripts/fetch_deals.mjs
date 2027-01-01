@@ -113,6 +113,10 @@ for (const g of items.values()) {
   if (e.tm > 0 && e.ts < 0.3 * e.tm) g.mp = 1;   // centrado em multiplayer: poucos votos de single-player diante dos de multiplayer
   if (e.tc >= 80) g.co = 1;
   if (e.tags?.length) g.tags = e.tags.slice(0, 10);
+  if (e.rr != null && e.rn > 0) { g.rr = e.rr; g.rn = e.rn; }                // avaliações da Steam nos últimos 30 dias
+  if (e.pt != null) g.pt = e.pt;                                              // português do Brasil: 0 não, 1 legendado, 2 dublado
+  if (e.iap) g.iap = 1;
+  if (e.ea) g.ea = 1;
   if (e.meta > 0) g.sm_ = e.meta;                                           // Metascore que a busca da Steam devolve (entra na junção de críticas)
 }
 console.log(`Steam: ${[...items.values()].filter(g => g.sid).length} casados, ${doubtful.length} descartados por ano de lançamento incompatível`);
@@ -192,7 +196,7 @@ const health = {
     steamMatched: all.filter(g => g.sid).length, steamDoubtful: doubtful.length,
     criticOpenCritic: all.filter(g => g.src === "oc").length, criticWikipedia: all.filter(g => g.src === "wp").length, criticSteamMeta: all.filter(g => g.src === "sm").length, criticMix: all.filter(g => g.src === "mix").length,
     hoursCurated: all.filter(g => g.hsrc === "c").length, hoursSteam: all.filter(g => g.hsrc === "s").length,
-    hoursPrior: all.filter(g => g.hsrc === "p").length, hoursEstimated: all.filter(g => !g.hours).length, withTags: all.filter(g => g.tags).length, withImage: all.filter(g => g.img).length,
+    hoursPrior: all.filter(g => g.hsrc === "p").length, hoursEstimated: all.filter(g => !g.hours).length, withTags: all.filter(g => g.tags).length, steamRecent: all.filter(g => g.rr != null).length, steamLang: all.filter(g => g.pt != null).length, withImage: all.filter(g => g.img).length,
     priceHistoryDays: day,
   },
   coverage: { steam: pct(all.filter(g => g.sid).length), critic: pct(all.filter(g => g.critic).length), hoursKnown: pct(all.filter(g => g.hsrc === "c" || g.hsrc === "s").length) },

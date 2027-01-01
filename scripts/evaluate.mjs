@@ -4,7 +4,7 @@
 // 2) Se existir data/labels.json (jogos que VOCÊ marcou na página: "compraria", "não compraria", "valeu a pena"), mede quanto o ranking concorda com você.
 // Grava evaluation.json e acrescenta avisos ao health.json. Uso: node scripts/evaluate.mjs
 import { readFile, writeFile } from "node:fs/promises";
-import { rawScore, refPrice } from "./score.mjs";
+import { rawScore, refPrice, sourceCount } from "./score.mjs";
 
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const median = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
@@ -25,6 +25,7 @@ export const ORDERINGS = {
 /** Métricas do topo N de cada ordenação. */
 export function baselineReport(items, Ns = [20, 100]) {
   const games = cheapestPerGame(items), out = {};
+  const great = new Set(games.filter(g => g.src === "oc" && g.critic >= 85).map(g => g.k));   // jogos que a crítica considera ótimos
   for (const N of Ns) {
     out[N] = {};
     for (const [name, cmp] of Object.entries(ORDERINGS)) {
@@ -34,6 +35,7 @@ export function baselineReport(items, Ns = [20, 100]) {
         ocMean: oc.length ? mean(oc.map(g => g.critic)) : null, ocMedian: oc.length ? median(oc.map(g => g.critic)) : null,
         share80: oc.length ? oc.filter(g => g.critic >= 80).length / oc.length : null,
         shareBelow60: oc.length ? oc.filter(g => g.critic < 60).length / oc.length : null,
+        recall85: great.size ? top.filter(g => great.has(g.k)).length / great.size : null,     // dos jogos com nota 85+, quantos o topo N pegou
         priceMean: mean(top.map(g => g.price)), discountMean: mean(top.map(discount)),
       };
     }
@@ -65,8 +67,17 @@ export function evaluateLabels(items, labels) {
   return { n: scored.length, positives: pos, negatives: neg, auc: pairwiseAuc(scored), precisionAt10: top.length ? top.filter(s => s.positive).length / top.length : null };
 }
 
-export function warningsFor(baseline, labelEval) {
-  const w = [], b = baseline[20];
+/** Dos bons jogos do Xbox (4,2★+ e 100+ avaliações), quantos têm 2 ou mais fontes de nota (o mínimo para "Comprar agora"). */
+export function coverageReport(items) {
+  const good = cheapestPerGame(items).filter(g => g.rating >= 4.2 && g.ratings >= 100);
+  const two = good.filter(g => sourceCount(g) >= 2).length;
+  return { good: good.length, twoSources: two, share: good.length ? two / good.length : null, withSteam: good.filter(g => g.sid).length, withCritic: good.filter(g => g.critic).length };
+}
+
+export function warningsFor(baseline, labelEval, coverage = null) {
+  const w0 = [];
+  if (coverage && coverage.good >= 100 && coverage.share < 0.6) w0.push(`Só ${Math.round(coverage.share * 100)}% dos bons jogos têm 2 ou mais fontes de nota (esperado: 60% ou mais)`);
+  const w = w0, b = baseline[20];
   if (b && b["nosso score"].withOpenCritic >= 8) {
     const ours = b["nosso score"], others = [b["maior desconto"], b["menor preço"]].filter(x => x.ocMean != null);
     if (ours.share80 < 0.9) w.push(`Só ${Math.round(ours.share80 * 100)}% do topo 20 tem nota 80+ no OpenCritic (esperado: 90% ou mais)`);
@@ -83,14 +94,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (!deals.length) throw new Error("deals.json ausente");
   const labels = await readJSON("../data/labels.json", []);
   const baseline = baselineReport(deals), labelEval = Array.isArray(labels) && labels.length ? evaluateLabels(deals, labels) : null;
-  const warnings = warningsFor(baseline, labelEval);
-  const result = { generatedAt: new Date().toISOString(), baseline, labels: labelEval, warnings };
+  const coverage = coverageReport(deals), warnings = warningsFor(baseline, labelEval, coverage);
+  const result = { generatedAt: new Date().toISOString(), baseline, coverage, labels: labelEval, warnings };
   await writeFile(new URL("../evaluation.json", import.meta.url), JSON.stringify(result));
   const health = await readJSON("../health.json", null);
   if (health) { health.warnings = [...new Set([...(health.warnings || []), ...warnings])]; health.evaluation = { top20OcMean: baseline[20]["nosso score"].ocMean, baselineBest: Math.max(...["maior desconto", "menor preço"].map(k => baseline[20][k].ocMean ?? 0)), labelsAuc: labelEval?.auc ?? null }; await writeFile(new URL("../health.json", import.meta.url), JSON.stringify(health)); }
   const f = v => (v == null ? "n/d" : v.toFixed(1)), pct = v => (v == null ? "n/d" : Math.round(v * 100) + "%");
-  const lines = ["## O ranking cumpre o que promete?", "", "Topo 20, nota média dos críticos (OpenCritic):", "", "| Ordenação | Jogos com nota | Nota média | 80 ou mais | Abaixo de 60 | Preço médio |", "|---|---|---|---|---|---|",
-    ...Object.entries(baseline[20]).map(([k, m]) => `| ${k} | ${m.withOpenCritic}/${m.n} | ${f(m.ocMean)} | ${pct(m.share80)} | ${pct(m.shareBelow60)} | R$ ${m.priceMean.toFixed(0)} |`), ""];
+  const lines = ["## O ranking cumpre o que promete?", "", "Topo 20, nota média dos críticos (OpenCritic):", "", "| Ordenação | Jogos com nota | Nota média | 80 ou mais | Abaixo de 60 | Ótimos (85+) no topo | Preço médio |", "|---|---|---|---|---|---|---|",
+    ...Object.entries(baseline[20]).map(([k, m]) => `| ${k} | ${m.withOpenCritic}/${m.n} | ${f(m.ocMean)} | ${pct(m.share80)} | ${pct(m.shareBelow60)} | ${pct(m.recall85)} | R$ ${m.priceMean.toFixed(0)} |`), "", `Bons jogos do Xbox (4,2★+ e 100+ avaliações): ${coverage.good}; com 2 ou mais fontes de nota: ${pct(coverage.share)}; com Steam: ${coverage.withSteam}; com crítica: ${coverage.withCritic}.`, ""];
   if (labelEval) lines.push(`Seus rótulos: ${labelEval.n} jogos (${labelEval.positives} positivos, ${labelEval.negatives} negativos), AUC ${labelEval.auc == null ? "n/d" : labelEval.auc.toFixed(2)}, precisão no topo 10: ${pct(labelEval.precisionAt10)}.`, "");
   else lines.push("Sem rótulos ainda (`data/labels.json`): use 👍 e 👎 nos cards e exporte.", "");
   lines.push(warnings.length ? "### Avisos\n" + warnings.map(x => "- " + x).join("\n") : "Sem avisos.");

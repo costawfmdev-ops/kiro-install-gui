@@ -7,7 +7,8 @@ export const W_XBOX = 0.35, W_STEAM = 0.40, W_CRITIC = 0.25;
 export const BIAS = { xbox: 0.04, steam: -0.17, critic: 0.12 };   // alinha as três fontes à média comum (soma ≈ 0)
 export const HOURS_CAP = 60, PRIOR_HOURS_CAP = 40, LOW_CONF_HOURS = 0.6;
 export const HOURS_REF = 20, PRICE_REF = 50, DISC_SAT = 60, DEAL_MIN = 0.8, DEAL_MAX = 1.2, LOW_BONUS = 1.1;
-export const DEFAULT_PREFS = { qexp: 3, hexp: 0.5, pexp: 0.1, dexp: 1 };
+// O objetivo é comprar bons jogos, não economizar: preço e promoção ficam fora do score por padrão (os controles continuam disponíveis).
+export const DEFAULT_PREFS = { qexp: 3, hexp: 0.5, pexp: 0, dexp: 0 };
 export const BUNDLE_RE = /bundle|pacote|conjunto|cole[cç][aã]o|collection|trilog|saga\b|deluxe|ultimate|complete|completa|definitive|definitiva|goty|premium|gold\b|edi[cç][aã]o (digital )?(especial|de luxo)/i;
 export const TIERS = ["poucos-dados", "fraco", "regular", "bom", "muito-bom", "imperdivel"];
 export const TIER_LABEL = { "poucos-dados": "Poucos dados", fraco: "Fraco", regular: "Regular", bom: "Bom", "muito-bom": "Muito bom", imperdivel: "Imperdível" };
@@ -49,6 +50,12 @@ export function quality(g) {
   return { bayes, steam5, critic, blended, conf };
 }
 
+/** Quantas fontes de nota o jogo tem (Xbox sempre; Steam e crítica quando existem). */
+export function sourceCount(g) {
+  const { steam5, critic } = components(g);
+  return 1 + (steam5 != null ? 1 : 0) + (critic ? 1 : 0);
+}
+
 export function effectiveHours(g, ref) {
   const known = Number(g.hours) > 0;
   const hours = known ? Number(g.hours) : clamp(ref / 8, 2, BUNDLE_RE.test(g.title || "") ? 30 : 60);
@@ -70,14 +77,13 @@ export function rawScore(g, prefs = DEFAULT_PREFS, { atLow = false, isFav = fals
     * Math.pow(Math.max(price, MIN_PRICE) / PRICE_REF, -prefs.pexp) * (isFav ? FAV_BOOST : 1);
 }
 
-/** Faixa de compra com critérios ABSOLUTOS (não muda quando a lista de ofertas muda). */
+/** Faixa de compra com critérios ABSOLUTOS (não muda quando a lista de ofertas muda). Só qualidade e confiança: o desconto não entra. */
 export function tierOf(g) {
-  const q = quality(g), ref = refPrice(g), price = Number(g.price);
-  const disc = ref > 0 ? Math.max(0, Math.round((1 - price / ref) * 100)) : 0;
+  const q = quality(g);
   if (q.conf < 0.4) return "poucos-dados";
-  if (q.blended >= 4.5 && q.conf >= 0.8 && disc >= 50) return "imperdivel";
-  if (q.blended >= 4.3 && disc >= 40) return "muito-bom";
-  if (q.blended >= 4.0 && disc >= 30) return "bom";
+  if (q.blended >= 4.5 && q.conf >= 0.8) return "imperdivel";
+  if (q.blended >= 4.3) return "muito-bom";
+  if (q.blended >= 4.0) return "bom";
   if (q.blended >= 3.5) return "regular";
   return "fraco";
 }

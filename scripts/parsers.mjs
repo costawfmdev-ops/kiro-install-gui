@@ -76,3 +76,24 @@ export function parsePrices(json) {
 }
 /** Steam appdetails (release_date) -> ano (0 se sem data). */
 export const parseReleaseYear = (json, appid) => steamYear(json?.[appid]?.data?.release_date?.date);
+
+/** Steam appreviews (filter=all&day_range=30&num_per_page=0) -> { rn: avaliações nos últimos 30 dias, rr: % positivas (1 casa) } ou null. */
+export function parseRecentReviews(json) {
+  const q = json?.query_summary;
+  if (!json || json.success !== 1 || !q) return null;
+  const n = (+q.total_positive || 0) + (+q.total_negative || 0);
+  return { rn: n, rr: n > 0 ? Math.round(1000 * q.total_positive / n) / 10 : null };
+}
+/** Steam appdetails (basic, categories, genres) -> { pt: 0 sem português do Brasil, 1 legendado, 2 dublado (null se a Steam não informa idiomas),
+ *  iap: tem compras no jogo, ea: acesso antecipado } ou null. */
+export function parseStoreDetails(json, appid) {
+  const d = json?.[appid]?.data;
+  if (!d) return null;
+  const lang = String(d.supported_languages || "");
+  const m = /Portuguese - Brazil(<strong>\*<\/strong>)?/i.exec(lang);
+  return {
+    pt: lang ? (m ? (m[1] ? 2 : 1) : 0) : null,
+    iap: (d.categories || []).some(c => +c.id === 35),
+    ea: (d.genres || []).some(x => +x.id === 70),
+  };
+}

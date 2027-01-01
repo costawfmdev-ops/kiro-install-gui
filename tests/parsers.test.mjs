@@ -75,3 +75,19 @@ test("Steam: busca da loja casa o jogo certo e não o 'Hades II'", () => {
   const hit = s.items.find(i => i.type === "app" && sameGameBase(core("Hades"), i.name));
   assert.ok(hit); assert.equal(hit.name, "Hades");
 });
+
+import { parseRecentReviews, parseStoreDetails } from "../scripts/parsers.mjs";
+test("Steam: avaliações dos últimos 30 dias", () => {
+  assert.deepEqual(parseRecentReviews({ success: 1, query_summary: { total_positive: 90, total_negative: 10, total_reviews: 100 } }), { rn: 100, rr: 90 });
+  assert.deepEqual(parseRecentReviews({ success: 1, query_summary: { total_positive: 0, total_negative: 0 } }), { rn: 0, rr: null });
+  assert.equal(parseRecentReviews({ success: 0 }), null);
+  assert.equal(parseRecentReviews(null), null);
+});
+test("Steam: idioma português do Brasil, compras no jogo e acesso antecipado", () => {
+  const mk = (lang, cats = [], genres = []) => ({ 7: { success: true, data: { supported_languages: lang, categories: cats, genres } } });
+  assert.deepEqual(parseStoreDetails(mk("English<strong>*</strong>, Portuguese - Brazil<strong>*</strong>, French", [{ id: 35 }], [{ id: "70" }]), 7), { pt: 2, iap: true, ea: true });
+  assert.equal(parseStoreDetails(mk("English, Portuguese - Brazil, German"), 7).pt, 1);
+  assert.equal(parseStoreDetails(mk("English, Portuguese - Portugal"), 7).pt, 0);
+  assert.equal(parseStoreDetails(mk(""), 7).pt, null);
+  assert.equal(parseStoreDetails({ 7: { success: false } }, 7), null);
+});

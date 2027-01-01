@@ -11,14 +11,14 @@ const mk = (id, title, over = {}) => ({ id, k: title.toLowerCase(), title, price
 const picksTitles = d => [...d.querySelectorAll("article.pick h3")].map(h => h.textContent.trim());
 const sectionTitles = d => [...d.querySelectorAll(".ps h2")].map(h => h.firstChild.textContent.trim());
 
-test("veredito: comprar, esperar, game pass, poucos dados, evitar", async () => {
+test("veredito: comprar, game pass, poucos dados, evitar", async () => {
   const p = await openPage({ items: [mk("a", "Otimo"), mk("b", "Ruim", { rating: 2.5, sr: 40, critic: 50, sid: 1 })] });
   const { XO } = p.w;
   const e = over => XO.enrich({ ...mk("x", "Teste"), ...over });
   assert.equal(XO.verdictOf(e({})), "comprar");
   assert.equal(XO.verdictOf(e({ rating: 0, ratings: 0, sid: undefined, sn: 0, sr: undefined, critic: undefined, cc: 0 })), "poucos");
   assert.equal(XO.verdictOf(e({ gp: ["ult"] })), "gamepass");
-  assert.equal(XO.verdictOf(e({ low: 20 })), "esperar");                 // trackingSince = 20 dias: histórico suficiente
+  assert.equal(XO.verdictOf(e({ low: 20 })), "comprar");                 // já esteve mais barato: só avisa, não tira da lista
   assert.equal(XO.verdictOf(e({ rating: 2.5, ratings: 5000, sr: 40, critic: 50, price: 90 })), "evitar");
   // só uma fonte: nunca passa de "considerar" quando a faixa é muito-bom
   const one = e({ sid: undefined, sn: 0, sr: undefined, critic: undefined, cc: 0, rating: 4.4, price: 55 });
@@ -114,7 +114,7 @@ test("'poucos dados' fica oculto, a não ser com a opção ou com busca", async 
 });
 
 test("novidades: novo e caiu de, comparando com a visita anterior", async () => {
-  const items = [mk("a", "Antigo"), mk("b", "Caiu", { price: 65 }), mk("c", "Recem Chegado", { price: 65 })];   // desconto de 35%: faixa "bom", veredito "considerar"
+  const items = [mk("a", "Antigo"), mk("b", "Caiu", { price: 65, rating: 4.2, sr: 84, critic: 80 }), mk("c", "Recem Chegado", { price: 65, rating: 4.2, sr: 84, critic: 80 })];   // faixa "bom": veredito "considerar", entra em Novidades
   const at = Date.now() - 24 * 36e5;
   const prefs = { ...PICKS, base: { at, p: { a: 3000, b: 9000 } }, cur: { at: Date.now() - 1000, p: {} } };
   const p = await openPage({ items, prefs });
@@ -171,4 +171,39 @@ test("axe: modo recomendações e onboarding aberto", async () => {
 test("celular: recomendações com filtros recolhidos e sem erro", async () => {
   const p = await openPage({ mobile: true, prefs: PICKS });
   assert.ok(picksTitles(p.d).length > 0);
+});
+
+test("o desconto não tira um bom jogo de 'Compre agora' nem muda a ordem", async () => {
+  const items = [mk("a", "Otimo Desconto Pequeno", { price: 85, msrp: 100 }), mk("b", "Otimo Descontao", { price: 30, msrp: 100 }), mk("c", "Sem Promocao Real", { price: 98, msrp: 100 })];
+  const p = await openPage({ items, prefs: PICKS });
+  const t = picksTitles(p.d);
+  assert.ok(t.includes("Otimo Desconto Pequeno") && t.includes("Otimo Descontao"));
+  assert.ok(!t.includes("Sem Promocao Real"), "promoção de menos de 10% não entra em Compre agora");
+  const [g1, g2] = ["a", "b"].map(id => p.w.XO.all().find(x => x.id === id));
+  assert.equal(g1.tier, g2.tier); assert.ok(Math.abs(g1.raw - g2.raw) < 1e-9);
+  assert.match(p.d.body.textContent, /desconto pequeno/); assert.match(p.d.body.textContent, /boa oferta/);
+});
+
+test("sinais que só informam: Steam recente, divergência, português, compras e acesso antecipado", async () => {
+  const items = [
+    mk("a", "Em Queda", { rr: 60, rn: 300, sr: 90, pt: 2 }),
+    mk("b", "Em Alta", { rr: 99, rn: 300, sr: 85, pt: 1 }),
+    mk("c", "Sem Portugues", { pt: 0, iap: 1, ea: 1 }),
+    mk("d", "Divergente", { critic: 60, sr: 95 }),
+    mk("e", "Poucas Recentes", { rr: 20, rn: 10, sr: 90 }),
+  ];
+  const p = await openPage({ items, prefs: PICKS });
+  const tags = title => [...p.d.querySelectorAll("article.pick")].find(a => a.querySelector("h3").textContent.trim() === title).querySelector(".tags").textContent;
+  assert.match(tags("Em Queda"), /Steam recente 60% \(-30 pts\)/); assert.match(tags("Em Queda"), /PT-BR dublado/);
+  assert.match(tags("Em Alta"), /Steam recente em alta/); assert.match(tags("Em Alta"), /PT-BR legendado/);
+  assert.match(tags("Sem Portugues"), /sem português/); assert.match(tags("Sem Portugues"), /compras no jogo/); assert.match(tags("Sem Portugues"), /acesso antecipado/);
+  assert.match(tags("Divergente"), /público acima da crítica/);
+  assert.doesNotMatch(tags("Poucas Recentes"), /Steam recente/, "menos de 50 avaliações recentes não vale");
+});
+
+test("'só português' no perfil esconde só o que a Steam diz não ter", async () => {
+  const items = [mk("a", "Com Pt", { pt: 1 }), mk("b", "Sem Pt", { pt: 0 }), mk("c", "Nao Sabemos")];
+  const p = await openPage({ items, prefs: { ...PICKS, ptOnly: true } });
+  const t = picksTitles(p.d);
+  assert.ok(t.includes("Com Pt") && t.includes("Nao Sabemos") && !t.includes("Sem Pt"));
 });
