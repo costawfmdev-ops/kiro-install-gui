@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { norm, core, lookupHours, lookupCritic, sameGameBase, pushSeries, pricePercentile } from "../scripts/lib.mjs";
+import { norm, core, lookupHours, sameGameBase, pushSeries, pricePercentile } from "../scripts/lib.mjs";
 
 test("norm remove marcas, acentos e pontuação", () => {
   assert.equal(norm("Assassin’s Creed® Origins"), "assassin s creed origins");
@@ -25,15 +25,6 @@ test("sameGameBase aceita sufixo de edição, recusa DLC e outro jogo", () => {
   assert.equal(sameGameBase("metro exodus gold", "Metro Exodus"), "metro exodus");
   assert.equal(sameGameBase("assassin s creed origins", "Assassin's Creed® Origins - Season Pass"), null);
   assert.equal(sameGameBase("tomb raider", "Shadow of the Tomb Raider"), null);
-});
-
-test("lookupCritic prioriza OpenCritic, escolhe o ano mais próximo e recusa anos distantes", () => {
-  const crit = { doom: [{ y: 1993, oc: 70, id: 1 }, { y: 2016, oc: 85, mc: 80, rec: 90, id: 2 }], solo: [{ y: 2010, mc: 77 }], velho: [{ y: 1995, oc: 60 }] };
-  assert.deepEqual(lookupCritic("DOOM", 2016, crit), { critic: 85, src: "oc", rec: 90, ocid: 2 });
-  assert.deepEqual(lookupCritic("DOOM", 1994, crit), { critic: 70, src: "oc", ocid: 1 });
-  assert.deepEqual(lookupCritic("Solo", 2011, crit), { critic: 77, src: "mc" });                // Metacritic só como reserva
-  assert.equal(lookupCritic("Velho", 2024, crit), null);                                        // 29 anos de diferença
-  assert.equal(lookupCritic("Inexistente", 2020, crit), null);
 });
 
 test("pushSeries só acrescenta quando o preço muda e respeita o limite", () => {

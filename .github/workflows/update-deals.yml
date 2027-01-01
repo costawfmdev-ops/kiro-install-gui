@@ -29,17 +29,13 @@ jobs:
           mkdir -p data
           if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
             git fetch --depth=1 origin data
-            for f in deals.json history.json health.json data/steam.json data/critics.json data/notified.json; do
+            for f in deals.json history.json health.json data/steam.json data/opencritic.json data/opencritic-index.json data/wikipedia.json data/notified.json; do
               git show "FETCH_HEAD:$f" > "$f" 2>/dev/null || rm -f "$f"
             done
           else
             echo "branch data ainda não existe; começando do zero"
           fi
           ls -la deals.json history.json data/ 2>/dev/null || true
-
-      - name: Atualizar notas da crítica (Wikidata, no máx. 1x por semana)
-        continue-on-error: true
-        run: node scripts/fetch_critics.mjs
 
       - name: Atualizar dados da Steam (incremental)
         continue-on-error: true
@@ -50,6 +46,25 @@ jobs:
           REL_BUDGET: "100"
           MIN_RATINGS: "30"
         run: node scripts/fetch_steam.mjs
+
+      # Coleta educada das páginas públicas do OpenCritic: 1 página por vez, 1,5 s de intervalo, robots.txt respeitado,
+      # para sozinha se o site bloquear (ver docs/xbox-ofertas.md). Desligue com a variável de repositório OPENCRITIC_DIRECT=0.
+      - name: Atualizar notas do OpenCritic (páginas públicas)
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          BUDGET: "200"
+          MIN_RATINGS: "1"
+          OPENCRITIC_DIRECT: ${{ vars.OPENCRITIC_DIRECT }}
+        run: node scripts/fetch_opencritic.mjs
+
+      - name: Atualizar notas da Wikipédia (Metacritic e % do OpenCritic)
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          BUDGET: "150"
+          MIN_RATINGS: "10"
+        run: node scripts/fetch_wikipedia.mjs
 
       - name: Coletar ofertas
         run: node scripts/fetch_deals.mjs
@@ -72,7 +87,7 @@ jobs:
         run: |
           set -e
           rm -rf /tmp/pub && mkdir -p /tmp/pub/data
-          for f in deals.json history.json health.json feed.xml data/steam.json data/critics.json data/notified.json; do
+          for f in deals.json history.json health.json feed.xml data/steam.json data/opencritic.json data/opencritic-index.json data/wikipedia.json data/notified.json; do
             [ -f "$f" ] && cp "$f" "/tmp/pub/$f" || true
           done
           cd /tmp/pub

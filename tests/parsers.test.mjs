@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseBrowsePage, parseSigls, applySpy, parsePrices, parseReleaseYear, buildCriticsMap } from "../scripts/parsers.mjs";
-import { sameGameBase, lookupCritic, core } from "../scripts/lib.mjs";
+import { parseBrowsePage, parseSigls, applySpy, parsePrices, parseReleaseYear } from "../scripts/parsers.mjs";
+import { sameGameBase, core } from "../scripts/lib.mjs";
 
 // Respostas reais gravadas em tests/fixtures/api. Se uma API mudar de formato, o teste semanal `npm run test:live`
 // (workflow "Canário das APIs") falha e abre uma issue; estes testes garantem que os parsers continuam certos para o formato gravado.
@@ -74,16 +74,4 @@ test("Steam: busca da loja casa o jogo certo e não o 'Hades II'", () => {
   const s = fx("steam-storesearch.json");
   const hit = s.items.find(i => i.type === "app" && sameGameBase(core("Hades"), i.name));
   assert.ok(hit); assert.equal(hit.name, "Hades");
-});
-
-test("Wikidata: mapa de notas com OpenCritic, %, ID, Metacritic e CriticDB", () => {
-  const map = buildCriticsMap(fx("wikidata-critics.json").results.bindings);
-  const rdr = map[core("Red Dead Redemption 2")];
-  assert.ok(rdr && rdr.length >= 1);
-  const e = rdr[0];
-  assert.ok(e.oc >= 50 && e.oc <= 100, "nota OpenCritic"); assert.ok(e.y >= 2018);
-  const all = Object.values(map).flat();
-  assert.ok(all.some(x => x.id) && all.some(x => x.rec != null));
-  const r = lookupCritic("Red Dead Redemption 2", 2018, map);
-  assert.equal(r.src, "oc"); assert.ok(r.critic > 50);
 });

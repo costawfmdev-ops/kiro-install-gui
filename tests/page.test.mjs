@@ -150,7 +150,7 @@ test("aviso quando os dados têm mais de 24 h", async () => {
 test("rodapé cita as fontes com datas", async () => {
   const { d } = await openPage();
   const t = d.getElementById("credits").textContent;
-  for (const s of ["SteamSpy", "OpenCritic", "Wikidata", "Game Pass"]) assert.match(t, new RegExp(s));
+  for (const s of ["SteamSpy", "OpenCritic", "Wikipédia", "Game Pass"]) assert.match(t, new RegExp(s));
 });
 
 test("histórico de preço: percentil e gráfico", async () => {
@@ -419,9 +419,20 @@ test("duração estimada por regressão: '~', tooltip, sem desconto e teto de 40
   assert.match(card("Só Estimativa").querySelector("[title*='regressão']").getAttribute("title"), /teto de 40 h/);
 });
 
-test("CriticDB aparece como última fonte de crítica", async () => {
-  const { card } = await openPage({ items: [mk("C", "Só CriticDB", { critic: 72, src: "cdb" })] });
-  assert.match(card("Só CriticDB").textContent, /CriticDB: 72/);
+test("origem da nota de crítica aparece no card: OpenCritic, Wikipédia, Steam e média de fontes", async () => {
+  const { card } = await openPage({ items: [mk("A", "Nota OC", { critic: 90, src: "oc", ocid: 5, cc: 120 }), mk("B", "Nota WP", { critic: 80, src: "wp" }), mk("C", "Nota Steam", { critic: 77, src: "sm" }), mk("D", "Nota Mix", { critic: 82, src: "mix", rec: 88 })] });
+  assert.match(card("Nota OC").textContent, /OpenCritic: 90/); assert.ok(card("Nota OC").querySelector('a[href="https://opencritic.com/game/5/x"]'));
+  assert.match(card("Nota WP").textContent, /Metacritic \(Wikipédia\): 80/); assert.equal(card("Nota WP").querySelector('a[href*="opencritic"]'), null);
+  assert.match(card("Nota Steam").textContent, /Metacritic \(Steam\): 77/);
+  assert.match(card("Nota Mix").textContent, /Média de críticas: 82/); assert.match(card("Nota Mix").textContent, /88% recomendam/);
+});
+
+test("média de poucos críticos vale menos: o peso da nota do OpenCritic acompanha o nº de críticos", async () => {
+  const items = [mk("P", "Poucos", { critic: 100, src: "oc", ocid: 1, cc: 3, rating: 3.5, ratings: 4000 }), mk("M", "Muitos", { critic: 100, src: "oc", ocid: 2, cc: 200, rating: 3.5, ratings: 4000 })];
+  const { w } = await openPage({ items });
+  const [p, m] = ["P", "M"].map(id => w.XO.all().find(g => g.id === id));
+  assert.ok(m.blended > p.blended + 0.1, `poucos ${p.blended.toFixed(2)} x muitos ${m.blended.toFixed(2)}`);
+  const wc = g => g.comps.find(c => /OpenCritic/.test(c[0]))[2]; assert.ok(Math.abs(wc(p) - 0.25 * 0.3) < 1e-9); assert.ok(Math.abs(wc(m) - 0.25) < 1e-9);
 });
 
 test("correção de viés e pesos calibrados: Steam não dá vantagem só por existir", async () => {

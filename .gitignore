@@ -46,7 +46,9 @@ Thumbs.db
 /deals.json
 /history.json
 /data/steam.json
-/data/critics.json
+/data/opencritic.json
+/data/opencritic-index.json
+/data/wikipedia.json
 /data/notified.json
 node_modules/
 /feed.xml

@@ -2,10 +2,10 @@
 //  - store.steampowered.com/api/storesearch  -> appid do jogo e metascore
 //  - steamspy.com/api.php?request=appdetails -> avaliações positivas/negativas, tempo médio/mediano de jogo, donos
 //  - store.steampowered.com/api/appdetails   -> preço em R$ (em lote, atualizado a cada execução) e ano de lançamento (1 por vez)
-//  - Wikidata (P1733, ID Steam; WD_ONLY=1 faz só esta etapa)              -> segunda tentativa para títulos que a busca da loja não achou
 // Variáveis: BUDGET (jogos novos por execução, padrão 250), TAGS_BUDGET (renovações por execução, padrão 150),
 // REL_BUDGET (anos de lançamento por execução, padrão 100), MIN_RATINGS (padrão 200), SLEEP_MS (padrão 1100),
 // RETRY_MISSES=1 (refaz buscas que falharam).
+// A busca da loja é a única forma de casar: a 2ª tentativa pelo Wikidata foi removida (o projeto não depende mais dele).
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { core, sameGameBase } from "./lib.mjs";
 import { applySpy as applySpyData, parsePrices, parseReleaseYear } from "./parsers.mjs";
@@ -57,13 +57,11 @@ const todo = [...groups.entries()]
 console.log(`${todo.length} jogos a consultar (já no cache: ${Object.keys(db.items).length})`);
 
 let found = 0, missed = 0, errors = 0;
-const missList = [];
 for (const g of todo) {
   try {
     const clean = g.title.replace(/[™®©]/g, "").replace(/\s+/g, " ").trim();
     const want = core(g.title);
     let hit;
-    if (process.env.WD_ONLY) { missList.push({ g, want, clean }); continue; }   // só a 2ª tentativa (Wikidata), sem repetir a busca da loja
     const base = want.replace(/ (premium|gold|ouro|elite|suprema|de luxo|ed lancamento|versao|jogo do ano)$/, "");
     for (const term of new Set([clean, want, base])) {          // 1º título completo, 2º título-base (sem palavras de edição)
       let s = await get(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(term)}&cc=br&l=portuguese`);
@@ -72,7 +70,7 @@ for (const g of todo) {
       hit = (s.items || []).find(i => i.type === "app" && sameGameBase(want, i.name));
       if (hit) break;
     }
-    if (!hit) { db.items[g.id] = { upd: today, k: want }; missed++; missList.push({ g, want, clean }); continue; }
+    if (!hit) { db.items[g.id] = { upd: today, k: want }; missed++; continue; }
     const e = { app: hit.id, name: hit.name, upd: today, k: want };
     if (hit.metascore) e.meta = +hit.metascore;
     const sp = await get(`https://steamspy.com/api.php?request=appdetails&appid=${hit.id}`);
@@ -81,30 +79,6 @@ for (const g of todo) {
     db.items[g.id] = e; found++;
     if ((found + missed) % 25 === 0) { await mkdir(new URL("../data/", import.meta.url), { recursive: true }); await writeFile(OUT, JSON.stringify(db)); console.log(`… ${found + missed}/${todo.length} (casados ${found})`); }
   } catch (err) { errors++; console.log("erro:", g.title, "-", err.message); if (errors >= 8) { console.log("muitos erros; encerrando esta execução"); break; } }
-}
-
-// ---- 2ª tentativa: ID da Steam pelo Wikidata (P1733) para o que a busca da loja não achou ----
-let viaWikidata = 0;
-if (missList.length) {
-  const q = s => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"@en';
-  for (let i = 0; i < missList.length; i += 40) {
-    const batch = missList.slice(i, i + 40);
-    try {
-      const query = `SELECT ?label ?sid WHERE { VALUES ?label { ${batch.map(m => q(m.clean)).join(" ")} } ?i rdfs:label ?label ; wdt:P1733 ?sid }`;
-      const r = await fetch("https://query.wikidata.org/sparql?" + new URLSearchParams({ query }), { headers: { ...UA, Accept: "application/sparql-results+json" }, signal: AbortSignal.timeout(60000) });
-      if (!r.ok) throw new Error("Wikidata HTTP " + r.status);
-      const rows = (await r.json()).results.bindings;
-      for (const b of rows) {
-        const m = batch.find(x => x.clean === b.label.value); if (!m || db.items[m.g.id]?.app) continue;
-        const sp = await get(`https://steamspy.com/api.php?request=appdetails&appid=${b.sid.value}`); await sleep(SLEEP);
-        if (!sp?.name || !sameGameBase(m.want, sp.name)) continue;      // confere o nome antes de aceitar
-        const e = { app: +b.sid.value, name: sp.name, k: m.want, via: "wd" }; applySpy(e, sp);
-        db.items[m.g.id] = e; viaWikidata++; if (missed > 0) missed--; found++;
-      }
-    } catch (err) { console.log("Wikidata (Steam ID) falhou:", err.message); }
-    await sleep(1500);
-  }
-  console.log(`Wikidata resolveu ${viaWikidata} títulos que a busca da loja não achou`);
 }
 
 // ---- renovação: entradas sem marcas de modo (tags) ou antigas ----

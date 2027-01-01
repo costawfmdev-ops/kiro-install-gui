@@ -1,6 +1,6 @@
 name: Canário das APIs (semanal)
 
-# Confere se as APIs das quais dependemos (Xbox, Steam, SteamSpy, Wikidata, catálogo do Game Pass) ainda
+# Confere se as APIs das quais dependemos (Xbox, Steam, SteamSpy, OpenCritic, Wikipédia, catálogo do Game Pass) ainda
 # respondem no formato esperado. Se mudarem, abre uma issue antes de a coleta começar a falhar.
 on:
   schedule:

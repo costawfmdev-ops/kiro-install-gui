@@ -84,3 +84,13 @@ test("horas efetivas: estimativa por regressão tem teto de 40 h e não leva o d
   assert.equal(effectiveHours({ hours: 80, hc: "p" }, 100), 40);
   assert.equal(effectiveHours({ hours: 20, hc: "p" }, 100), 20);
 });
+
+import { criticWeight } from "../scripts/score.mjs";
+test("peso da crítica: cresce com o nº de críticos e fica cheio a partir de 10 (ou sem contagem)", () => {
+  assert.equal(criticWeight(undefined), 1); assert.equal(criticWeight(0), 1);
+  assert.equal(criticWeight(3), 0.3); assert.equal(criticWeight(10), 1); assert.equal(criticWeight(300), 1);
+  const base = { price: 40, msrp: 100, rating: 3.5, ratings: 4000, critic: 100 };
+  assert.ok(quality({ ...base, cc: 200 }).blended > quality({ ...base, cc: 2 }).blended);
+  const poucas = { ...base, ratings: 100 };                                  // com muitas avaliações a confiança já satura em 1
+  assert.ok(quality({ ...poucas, cc: 200 }).conf > quality({ ...poucas, cc: 2 }).conf);
+});

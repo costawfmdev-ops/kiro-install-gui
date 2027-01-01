@@ -1,0 +1,32 @@
+{
+ "batchcomplete": true,
+ "continue": {
+  "sroffset": 2,
+  "continue": "-||"
+ },
+ "query": {
+  "searchinfo": {
+   "totalhits": 52
+  },
+  "search": [
+   {
+    "ns": 0,
+    "title": "Wemade Entertainment",
+    "pageid": 1238227,
+    "size": 11463,
+    "wordcount": 1158,
+    "snippet": "(Korean: 위메이드), formerly Wemade Entertainment Co., Ltd, is a South Korean <span class=\"searchmatch\">video</span> <span class=\"searchmatch\">game</span> developer, based in Seongnam. They are the creators of the Legend of Mir",
+    "timestamp": "2026-12-09T10:49:14Z"
+   },
+   {
+    "ns": 0,
+    "title": "Lies of P",
+    "pageid": 73499260,
+    "size": 93651,
+    "wordcount": 7981,
+    "snippet": "<span class=\"searchmatch\">Lies</span> <span class=\"searchmatch\">of</span> <span class=\"searchmatch\">P</span> is a 2023 action role-playing <span class=\"searchmatch\">game</span> developed by Neowiz and Nough (formerly Round8 Studio) and published by Neowiz. The story is loosely based",
+    "timestamp": "2026-12-20T06:51:38Z"
+   }
+  ]
+ }
+}

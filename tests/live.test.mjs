@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseBrowsePage, parseSigls, applySpy, parsePrices, parseReleaseYear, buildCriticsMap } from "../scripts/parsers.mjs";
+import { parseBrowsePage, parseSigls, applySpy, parsePrices, parseReleaseYear } from "../scripts/parsers.mjs";
 import { sameGameBase, core } from "../scripts/lib.mjs";
+import { OC_BASE, OC_UA, parseRobots, robotsAllows, parseSitemapIndex, parseGameSitemap, parseGamePage, readPageHead } from "../scripts/opencritic.mjs";
+import { parseArticle, fetchExact } from "../scripts/wikipedia.mjs";
 
 // Teste "canário": consulta as APIs de verdade, uma vez cada, e confere se o formato ainda é o que os parsers esperam.
 // Só roda com LIVE=1 (npm run test:live); o workflow semanal "Canário das APIs" abre uma issue se falhar.
@@ -42,12 +44,19 @@ test("SteamSpy devolve avaliações, tempo de jogo e tags", { skip: !LIVE }, asy
   assert.ok(e.pos > 1000 && e.med > 0 && e.tags.length > 0, JSON.stringify(e).slice(0, 200));
 });
 
-test("Wikidata (SPARQL) ainda traz notas e IDs do OpenCritic", { skip: !LIVE }, async () => {
-  const q = `SELECT ?item ?label ?score ?by ?ocid (MIN(YEAR(?pub)) AS ?year) WHERE {
-    VALUES ?label { "Red Dead Redemption 2"@en } ?item rdfs:label ?label ; wdt:P31/wdt:P279* wd:Q7889 ; p:P444 ?st . ?st ps:P444 ?score ; pq:P447 ?by .
-    OPTIONAL { ?item wdt:P577 ?pub } OPTIONAL { ?item wdt:P2864 ?ocid } } GROUP BY ?item ?label ?score ?by ?ocid`;
-  const res = await getJSON("https://query.wikidata.org/sparql?" + new URLSearchParams({ query: q }), { headers: { Accept: "application/sparql-results+json" } });
-  const map = buildCriticsMap(res.results.bindings);
-  const e = (map[core("Red Dead Redemption 2")] || [])[0];
-  assert.ok(e && e.oc > 50 && e.id, "RDR2 sem nota do OpenCritic no Wikidata: modelo de dados mudou?");
+test("OpenCritic: robots.txt libera /game/, o sitemap lista jogos e a página ainda traz a nota no JSON-LD", { skip: !LIVE }, async () => {
+  const get = async u => { const r = await fetch(u, { headers: { "user-agent": OC_UA } }); assert.ok(r.ok, `${u} -> HTTP ${r.status}`); return r.text(); };
+  const rules = parseRobots(await get(OC_BASE + "/robots.txt"));
+  assert.ok(robotsAllows(rules, "/game/3717/x") && robotsAllows(rules, "/sitemap.xml"), "o robots.txt passou a proibir a coleta: pare");
+  const sm = parseSitemapIndex(await get(OC_BASE + "/sitemap.xml"));
+  assert.ok(sm.length >= 3, "sitemap de jogos mudou de formato");
+  assert.ok(Object.keys(parseGameSitemap(await get(sm[sm.length - 1].loc))).length > 500, "sitemap de jogos vazio");
+  const page = parseGamePage((await readPageHead(OC_BASE + "/game/3717/red-dead-redemption-2")).html);
+  assert.ok(page && page.score >= 85 && page.count > 100 && page.year === 2018, "a página do RDR2 mudou de formato: " + JSON.stringify(page));
+});
+
+test("Wikipédia: artigo de jogo traz Metacritic na tabela de recepção", { skip: !LIVE }, async () => {
+  const r = await fetchExact(["Lies of P"]);
+  const a = parseArticle(r["Lies of P"]?.text);
+  assert.ok(a && a.mc > 60, "tabela de recepção mudou de formato: " + JSON.stringify(a));
 });

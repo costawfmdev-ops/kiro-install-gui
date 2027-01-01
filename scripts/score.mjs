@@ -32,16 +32,20 @@ export function components(g) {
   return { bayes, steam5, critic, n, sn };
 }
 
+/** Peso da nota da crítica: uma média de poucos críticos vale menos (10+ críticos = peso cheio). Sem contagem, peso cheio. */
+export const criticWeight = cc => (Number(cc) > 0 ? Math.min(1, Number(cc) / 10) : 1);
+
 /** Nota combinada 0–5 (com correção de viés) e confiança 0–1. */
 export function quality(g) {
   const { bayes, steam5, critic, n, sn } = components(g);
   const adj = (v, b) => clamp(v + b, 0, 5);
+  const cw = criticWeight(g.cc);
   const comps = [[adj(bayes, BIAS.xbox), W_XBOX]];
   if (steam5 != null) comps.push([adj(steam5, BIAS.steam), W_STEAM]);
-  if (critic) comps.push([adj(critic / 20, BIAS.critic), W_CRITIC]);
+  if (critic) comps.push([adj(critic / 20, BIAS.critic), W_CRITIC * cw]);
   const wsum = comps.reduce((a, c) => a + c[1], 0);
   const blended = comps.reduce((a, c) => a + c[0] * c[1], 0) / wsum;
-  const conf = Math.min(1, Math.log10(1 + n + sn) / Math.log10(1 + 1000) + (critic ? 0.3 : 0));
+  const conf = Math.min(1, Math.log10(1 + n + sn) / Math.log10(1 + 1000) + (critic ? 0.3 * cw : 0));
   return { bayes, steam5, critic, blended, conf };
 }
 

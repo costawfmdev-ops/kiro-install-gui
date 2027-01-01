@@ -1,6 +1,7 @@
-// Interpretação das respostas das APIs externas (Xbox, Steam, SteamSpy, Wikidata, catálogo do Game Pass).
+// Interpretação das respostas das APIs externas (Xbox, Steam, SteamSpy, catálogo do Game Pass).
+// OpenCritic e Wikipédia têm os seus próprios módulos (opencritic.mjs, wikipedia.mjs).
 // Fica separado dos coletores para poder ser testado com respostas gravadas (tests/fixtures/api) e com a API viva (npm run test:live).
-import { core, norm, isPack, steamYear } from "./lib.mjs";
+import { core, isPack, steamYear } from "./lib.mjs";
 
 /** Planos de assinatura (IDs resolvidos pelo catálogo da loja). Ids desconhecidos viram "x". */
 export const PASS = {
@@ -75,32 +76,3 @@ export function parsePrices(json) {
 }
 /** Steam appdetails (release_date) -> ano (0 se sem data). */
 export const parseReleaseYear = (json, appid) => steamYear(json?.[appid]?.data?.release_date?.date);
-
-/** Wikidata (SPARQL bindings) -> { "titulo-base": [{y, oc, rec, id, mc, cdb}] }. */
-export const WD = { OPENCRITIC: "Q21039459", METACRITIC: "Q150248", CRITICDB: "Q131917281" };
-export function buildCriticsMap(bindings) {
-  const med = a => { a = [...a].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
-  const items = new Map();
-  for (const b of bindings) {
-    const v = b.score.value, n = parseInt(v, 10), src = b.by.value.split("/").pop();
-    if (!(n >= 0 && n <= 100)) continue;
-    const it = items.get(b.item.value) || { label: b.label.value, y: null, oc: [], rec: [], mc: [], cdb: [], id: null };
-    if (b.year) it.y = it.y ? Math.min(it.y, +b.year.value) : +b.year.value;
-    if (b.ocid) it.id = b.ocid.value;
-    if (src === WD.OPENCRITIC) (v.endsWith("%") ? it.rec : it.oc).push(n);
-    else if (v.endsWith("/100")) (src === WD.CRITICDB ? it.cdb : it.mc).push(n);
-    items.set(b.item.value, it);
-  }
-  const map = {};
-  for (const it of items.values()) {
-    if (!it.y || !(it.oc.length || it.mc.length || it.cdb.length)) continue;     // sem ano não dá para desambiguar
-    const e = { y: it.y };
-    if (it.oc.length) e.oc = med(it.oc);
-    if (it.rec.length) e.rec = med(it.rec);
-    if (it.id) e.id = it.id;
-    if (it.mc.length) e.mc = med(it.mc);
-    if (it.cdb.length) e.cdb = med(it.cdb);
-    for (const k of new Set([core(it.label), norm(it.label)])) (map[k] ||= []).push(e);
-  }
-  return map;
-}
