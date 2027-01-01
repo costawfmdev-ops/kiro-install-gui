@@ -32,3 +32,14 @@ test("coreTitle da página é idêntico ao core() dos scripts para todos os tít
   const bad = snap.items.filter(g => w.XO.coreTitle(g.title) !== core(g.title)).map(g => g.title);
   assert.deepEqual(bad, []);
 });
+
+test("peso da crítica pelo nº de críticos: página e score.mjs calculam o mesmo", async () => {
+  const mk = (id, cc, extra = {}) => ({ id, k: id.toLowerCase(), title: id, price: 40, msrp: 100, rating: 4.1, ratings: 2000, critic: 92, src: "oc", ocid: 9, hours: 15, hsrc: "c", genre: "Ação", released: "2020-01-01", ...(cc != null ? { cc } : {}), ...extra });
+  const items = [mk("A", 1), mk("B", 3), mk("C", 10), mk("D", 250), mk("E", null), mk("F", 5, { sr: 90, sn: 8000 })];
+  const { w } = await openPage({ items });
+  for (const g of w.XO.all()) {
+    const src = items.find(i => i.id === g.id), q = quality(src);
+    assert.ok(Math.abs(q.blended - g.blended) < 1e-9, `nota combinada ${g.id}: ${q.blended} x ${g.blended}`);
+    assert.ok(Math.abs(q.conf - g.conf) < 1e-9, `confiança ${g.id}`);
+  }
+});

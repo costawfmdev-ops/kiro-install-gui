@@ -1,7 +1,8 @@
 // Coleta as promoções do Xbox (mercado BR), cruza com as bases em data/ e grava deals.json.
 // Também mantém history.json (série de preços). Roda no servidor (Node 18+): sem CORS.
 import { readFile, writeFile } from "node:fs/promises";
-import { core, lookupHours, lookupCritic, pushSeries, pricePercentile, doubtfulSteamMatch } from "./lib.mjs";
+import { core, lookupHours, pushSeries, pricePercentile, doubtfulSteamMatch } from "./lib.mjs";
+import { buildOcLookup, ocFor, fitRecToScore, biasFrom, mergeCritic } from "./critics.mjs";
 import { parseBrowsePage, parseSigls } from "./parsers.mjs";
 import { trainHoursPrior } from "./hours_prior.mjs";
 
@@ -88,16 +89,11 @@ for (const [id, h] of Object.entries(hist.items)) {      // jogos que saíram de
   h.s = h.s?.length && h.s[h.s.length - 1][1] !== null ? pushSeries(h.s, day, null, MAX_SERIES) : (h.s || []);
 }
 
-// ---------- 5. bases curadas: horas e crítica ----------
+// ---------- 5. horas curadas ----------
 const hoursDb = await readJSON("../data/hours.json", {});
-const criticsFile = await readJSON("../data/critics.json", { titles: {} });
-const criticsDb = criticsFile.titles;
-let nHours = 0, nCritic = 0;
-for (const g of items.values()) {
-  const h = lookupHours(g.title, hoursDb); if (h) { g.hours = h.h; g.hsrc = "c"; g.hc = h.c; nHours++; }
-  const c = lookupCritic(g.title, g.released ? +g.released.slice(0, 4) : null, criticsDb); if (c) { Object.assign(g, c); nCritic++; }
-}
-console.log(`horas curadas: ${nHours} · nota da crítica: ${nCritic} (OpenCritic: ${[...items.values()].filter(g => g.src === "oc").length}, com link: ${[...items.values()].filter(g => g.ocid).length})`);
+let nHours = 0;
+for (const g of items.values()) { const h = lookupHours(g.title, hoursDb); if (h) { g.hours = h.h; g.hsrc = "c"; g.hc = h.c; nHours++; } }
+console.log(`horas curadas: ${nHours}`);
 
 // ---------- 6. Steam ----------
 const steamDb = await readJSON("../data/steam.json", { items: {}, prices: {} });
@@ -117,9 +113,32 @@ for (const g of items.values()) {
   if (e.tm > 0 && e.ts < 0.3 * e.tm) g.mp = 1;   // centrado em multiplayer: poucos votos de single-player diante dos de multiplayer
   if (e.tc >= 80) g.co = 1;
   if (e.tags?.length) g.tags = e.tags.slice(0, 10);
-  if (!g.critic && e.meta > 0) { g.critic = e.meta; g.src = "sm"; }          // reserva: Metascore que a busca da Steam devolve
+  if (e.meta > 0) g.sm_ = e.meta;                                           // Metascore que a busca da Steam devolve (entra na junção de críticas)
 }
 console.log(`Steam: ${[...items.values()].filter(g => g.sid).length} casados, ${doubtful.length} descartados por ano de lançamento incompatível`);
+// ---------- 6b. críticas: OpenCritic direto + Wikipédia + Metascore da Steam (sem Wikidata) ----------
+const ocDb = await readJSON("../data/opencritic.json", { items: {} });
+const ocIdx = await readJSON("../data/opencritic-index.json", { games: {} });
+const wpDb = await readJSON("../data/wikipedia.json", { items: {} });
+const lookup = buildOcLookup(ocIdx.games, ocDb.items);
+const rec = fitRecToScore(ocDb.items);
+const ocOf = g => ocFor(g, g.sid ? steamByCore.get(g.k) : null, lookup);
+const pairs = { wpMc: [], sm: [], wpRec: [] };
+for (const g of items.values()) {                                             // viés das outras fontes em relação ao OpenCritic direto
+  const o = ocOf(g); if (!o) continue; const w = wpDb.items[g.k];
+  if (w?.mc != null) pairs.wpMc.push([o.score, w.mc]);
+  if (g.sm_) pairs.sm.push([o.score, g.sm_]);
+  if (w?.rec != null && w.oc == null) pairs.wpRec.push([o.score, rec.a + rec.b * w.rec]);
+}
+const criticCalib = { rec, biasWpMc: biasFrom(pairs.wpMc), biasSm: biasFrom(pairs.sm), biasWpRec: biasFrom(pairs.wpRec) };
+let nCritic = 0;
+for (const g of items.values()) {
+  const m = mergeCritic({ oc: ocOf(g), wp: wpDb.items[g.k], sm: g.sm_ }, criticCalib);
+  delete g.sm_;
+  if (m) { Object.assign(g, m); nCritic++; }
+}
+console.log(`críticas: ${nCritic} jogos (OpenCritic direto ${[...items.values()].filter(g => g.src === "oc").length}, Wikipédia ${[...items.values()].filter(g => g.src === "wp").length}, Steam ${[...items.values()].filter(g => g.src === "sm").length}, média de fontes ${[...items.values()].filter(g => g.src === "mix").length}) · viés Wikipédia ${criticCalib.biasWpMc.toFixed(1)}, Steam ${criticCalib.biasSm.toFixed(1)} · % recomendam → nota: ${criticCalib.rec.a.toFixed(1)} + ${criticCalib.rec.b.toFixed(2)}×% (n=${criticCalib.rec.n})`);
+
 // Horas a partir da MEDIANA de tempo de jogo da Steam, calibrada contra as horas curadas à mão.
 // Fatores separados para jogos de um jogador e para jogos online (onde a mediana mede tempo de jogo, não campanha).
 const median = a => { a = [...a].sort((x, y) => x - y); return a[Math.floor(a.length / 2)]; };
@@ -155,7 +174,7 @@ console.log(`Steam: ${[...items.values()].filter(g => g.sid).length} casados · 
 const out = {
   generatedAt: new Date().toISOString(), market: MARKET, currency: "BRL",
   trackingSince: hist.since,
-  sources: { steam: steamDb.updated || null, critics: criticsFile.generatedAt || null, curatedHours: Object.keys(hoursDb).length },
+  sources: { steam: steamDb.updated || null, opencritic: ocDb.lastPageAt || ocDb.generatedAt || null, wikipedia: wpDb.generatedAt || null, curatedHours: Object.keys(hoursDb).length },
   items: [...items.values()],
 };
 await writeFile(new URL("../deals.json", import.meta.url), JSON.stringify(out));
@@ -171,13 +190,13 @@ const health = {
   counts: {
     deals: all.length, packs: all.filter(g => g.pack).length, gamePass: all.filter(g => g.gp).length, leavingGamePass: all.filter(g => g.gpl).length,
     steamMatched: all.filter(g => g.sid).length, steamDoubtful: doubtful.length,
-    criticOpenCritic: all.filter(g => g.src === "oc").length, criticMetacritic: all.filter(g => g.src === "mc").length, criticSteamMeta: all.filter(g => g.src === "sm").length,
+    criticOpenCritic: all.filter(g => g.src === "oc").length, criticWikipedia: all.filter(g => g.src === "wp").length, criticSteamMeta: all.filter(g => g.src === "sm").length, criticMix: all.filter(g => g.src === "mix").length,
     hoursCurated: all.filter(g => g.hsrc === "c").length, hoursSteam: all.filter(g => g.hsrc === "s").length,
     hoursPrior: all.filter(g => g.hsrc === "p").length, hoursEstimated: all.filter(g => !g.hours).length, withTags: all.filter(g => g.tags).length, withImage: all.filter(g => g.img).length,
     priceHistoryDays: day,
   },
   coverage: { steam: pct(all.filter(g => g.sid).length), critic: pct(all.filter(g => g.critic).length), hoursKnown: pct(all.filter(g => g.hsrc === "c" || g.hsrc === "s").length) },
-  ageHours: { steam: hoursAge(steamDb.updated), critics: hoursAge(criticsFile.generatedAt) },
+  ageHours: { steam: hoursAge(steamDb.updated), opencritic: hoursAge(ocDb.lastPageAt), wikipedia: hoursAge(wpDb.generatedAt) },
   doubtfulSteam: doubtful.slice(0, 40),
   warnings: [],
 };
@@ -189,7 +208,7 @@ if (prevHealth?.counts) {
   if (p.criticOpenCritic && c.criticOpenCritic < p.criticOpenCritic * 0.85) warn(`Notas do OpenCritic caíram de ${p.criticOpenCritic} para ${c.criticOpenCritic}`);
 }
 if (health.ageHours.steam != null && health.ageHours.steam > 72) warn(`Dados da Steam com ${Math.round(health.ageHours.steam)} h (a etapa da Steam pode estar falhando)`);
-if (health.ageHours.critics != null && health.ageHours.critics > 240) warn(`Notas da crítica com ${Math.round(health.ageHours.critics / 24)} dias (o Wikidata pode estar falhando)`);
+if (health.ageHours.opencritic != null && health.ageHours.opencritic > 240) warn(`Última leitura do OpenCritic há ${Math.round(health.ageHours.opencritic / 24)} dias (o site pode estar bloqueando a coleta)`);
 if (prevHealth?.coverage && health.coverage.hoursKnown < prevHealth.coverage.hoursKnown - 5) warn(`Jogos com duração conhecida caíram de ${prevHealth.coverage.hoursKnown}% para ${health.coverage.hoursKnown}%`);
 if (prevHealth?.coverage && health.coverage.critic < prevHealth.coverage.critic - 5) warn(`Jogos com nota da crítica caíram de ${prevHealth.coverage.critic}% para ${health.coverage.critic}%`);
 await writeFile(new URL("../health.json", import.meta.url), JSON.stringify(health));

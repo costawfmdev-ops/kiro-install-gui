@@ -33,7 +33,7 @@ export function fixture() {
 /** Abre a página no jsdom com `fetch` simulado. Retorna { w, d, fire, titles, ... }. */
 export async function openPage({ items = fixture(), hash = "", generatedAt = new Date().toISOString(), prompt = () => null, trackingSince, sources, health = null, mobile = false, prefs = null, failUrls = null } = {}) {
   const alerts = [], urls = [];
-  const data = { generatedAt, market: "BR", currency: "BRL", trackingSince: trackingSince || new Date(Date.parse(generatedAt) - 20 * 864e5).toISOString().slice(0, 10), sources: sources || { steam: generatedAt, critics: generatedAt, curatedHours: 357 }, items };
+  const data = { generatedAt, market: "BR", currency: "BRL", trackingSince: trackingSince || new Date(Date.parse(generatedAt) - 20 * 864e5).toISOString().slice(0, 10), sources: sources || { steam: generatedAt, opencritic: generatedAt, wikipedia: generatedAt, curatedHours: 357 }, items };
   const dom = new JSDOM(HTML, {
     url: "http://localhost/xbox-ofertas.html" + hash, runScripts: "dangerously", pretendToBeVisual: true,
     beforeParse(w) {
