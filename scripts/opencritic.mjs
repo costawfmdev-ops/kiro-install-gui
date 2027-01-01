@@ -5,7 +5,7 @@
 //  - 1 pedido por vez, com intervalo; cache longo; para de vez se o site bloquear (403/429/503 ou desafio anti-robô);
 //  - guarda só o necessário (nota média, nº de críticos, % que recomendam, ano) e NÃO republica o conteúdo do site.
 // Desligue com OPENCRITIC_DIRECT=0. Termos do site: https://opencritic.com/terms (veja docs/xbox-ofertas.md sobre o risco).
-import { core, norm, SAME_GAME_REST } from "./lib.mjs";
+import { core, norm, SAME_GAME_REST, looseCores, numerals } from "./lib.mjs";
 
 export const OC_BASE = "https://opencritic.com";
 export const OC_UA = "xbox-ofertas/1.0 (+https://github.com/costawfmdev-ops/kiro-install-gui; notas de críticas para uso pessoal)";
@@ -39,12 +39,13 @@ export function parseGameSitemap(xml) {
 
 /* ---------- chaves de casamento título × slug ---------- */
 const squash = s => s.replace(/[^a-z0-9]+/g, "");
-export const slugKey = slug => squash(core(String(slug).replace(/-/g, " ")));
+export const slugKey = slug => squash(numerals(core(String(slug).replace(/-/g, " "))));
 /** Chaves para procurar um jogo no índice: título-base e nome da Steam, com e sem sufixo de edição ("premium", "gold"…). */
 export function titleKeys(...names) {
   const keys = new Set();
   for (const n of names.filter(Boolean)) {
-    const c = core(n); if (!c) continue;
+    for (const v of looseCores(n)) keys.add(squash(v));          // formas tolerantes: sem rótulo de edição, com numerais em dígitos
+    const c = numerals(core(n)); if (!c) continue;
     keys.add(squash(c));
     const parts = c.split(" ");
     for (let drop = 1; drop <= 2 && parts.length - drop >= 1; drop++) {

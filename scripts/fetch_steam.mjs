@@ -7,7 +7,7 @@
 // RETRY_MISSES=1 (refaz buscas que falharam).
 // A busca da loja é a única forma de casar: a 2ª tentativa pelo Wikidata foi removida (o projeto não depende mais dele).
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { core, sameGameBase } from "./lib.mjs";
+import { core, sameGameBase, sameGameLoose, looseCores } from "./lib.mjs";
 import { applySpy as applySpyData, parsePrices, parseReleaseYear } from "./parsers.mjs";
 
 const BUDGET = process.env.BUDGET != null ? +process.env.BUDGET : 250, TAGS_BUDGET = process.env.TAGS_BUDGET != null ? +process.env.TAGS_BUDGET : 150, REL_BUDGET = process.env.REL_BUDGET != null ? +process.env.REL_BUDGET : 100, MIN_RATINGS = +process.env.MIN_RATINGS || 200, SLEEP = +process.env.SLEEP_MS || 1100;
@@ -33,24 +33,27 @@ const deals = JSON.parse(await readFile(new URL("../deals.json", import.meta.url
 
 // Candidatos: jogos populares, sem pacotes, ainda não consultados (ou consultas antigas).
 const BUNDLE = /bundle|pacote|conjunto|cole[cç][aã]o|collection|trilog|anthology|antologia|pack\b|edi[cç][aã]o do pacote/i;
-function stale(e) { return !e || Date.parse(e.upd) < Date.now() - (e.app ? 45 : process.env.RETRY_MISSES ? 0 : 14) * DAY; }
+const titleById = new Map(deals.map(g => [g.id, g.title]));
+// Buscas que falharam antes do casamento tolerante (sem e.mv) são refeitas, mas só se o título tem uma forma nova para tentar.
+const hasNewForm = id => { const t = titleById.get(id); return !!t && looseCores(t).some(v => v !== core(t)); };
+function stale(e, id) { return !e || Date.parse(e.upd) < Date.now() - (e.app ? 45 : process.env.RETRY_MISSES ? 0 : 14) * DAY || (!e.app && !e.mv && id != null && hasNewForm(id)); }
 // Títulos-base já resolvidos (qualquer edição conta), para não repetir consultas entre execuções.
 const idCore = new Map(deals.map(g => [g.id, core(g.title)]));
 const seenCore = new Set();
-for (const [id, e] of Object.entries(db.items)) { const k = e.k || idCore.get(id); if (k && !stale(e)) seenCore.add(k); }
+for (const [id, e] of Object.entries(db.items)) { const k = e.k || idCore.get(id); if (k && !stale(e, id)) seenCore.add(k); }
 // Um representante por título-base: a edição de nome mais curto (a busca da Steam acerta melhor com o nome simples).
 const groups = new Map();
 for (const g of deals) {
   if (g.ratings < MIN_RATINGS || BUNDLE.test(g.title)) continue;
   const k = core(g.title), cur = groups.get(k);
-  if (!cur) groups.set(k, { rep: g, max: g.ratings, anyStale: stale(db.items[g.id]) });
+  if (!cur) groups.set(k, { rep: g, max: g.ratings, anyStale: stale(db.items[g.id], g.id) });
   else {
-    cur.max = Math.max(cur.max, g.ratings); cur.anyStale ||= stale(db.items[g.id]);
+    cur.max = Math.max(cur.max, g.ratings); cur.anyStale ||= stale(db.items[g.id], g.id);
     if (g.title.length < cur.rep.title.length) cur.rep = g;
   }
 }
 const todo = [...groups.entries()]
-  .filter(([k, v]) => !seenCore.has(k) && (stale(db.items[v.rep.id]) || v.anyStale))
+  .filter(([k, v]) => !seenCore.has(k) && (stale(db.items[v.rep.id], v.rep.id) || v.anyStale))
   .sort((a, b) => b[1].max - a[1].max)
   .map(([, v]) => v.rep)
   .slice(0, BUDGET);
@@ -63,15 +66,16 @@ for (const g of todo) {
     const want = core(g.title);
     let hit;
     const base = want.replace(/ (premium|gold|ouro|elite|suprema|de luxo|ed lancamento|versao|jogo do ano)$/, "");
-    for (const term of new Set([clean, want, base])) {          // 1º título completo, 2º título-base (sem palavras de edição)
+    const loose = looseCores(g.title).slice(1, 3);                // formas sem rótulo de edição (no máximo 2 buscas extras)
+    for (const term of new Set([clean, want, base, ...loose])) {          // 1º título completo, 2º título-base (sem palavras de edição)
       let s = await get(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(term)}&cc=br&l=portuguese`);
       if (!(s.items || []).length) { await sleep(3000); s = await get(`https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(term)}&cc=br&l=portuguese`); } // vazio pode ser limite de ritmo
       await sleep(SLEEP / 2);
-      hit = (s.items || []).find(i => i.type === "app" && sameGameBase(want, i.name));
+      hit = (s.items || []).find(i => i.type === "app" && sameGameBase(want, i.name) || sameGameLoose(g.title, i.name));
       if (hit) break;
     }
-    if (!hit) { db.items[g.id] = { upd: today, k: want }; missed++; continue; }
-    const e = { app: hit.id, name: hit.name, upd: today, k: want };
+    if (!hit) { db.items[g.id] = { upd: today, k: want, mv: 2 }; missed++; continue; }
+    const e = { app: hit.id, name: hit.name, upd: today, k: want, mv: 2 };
     if (hit.metascore) e.meta = +hit.metascore;
     const sp = await get(`https://steamspy.com/api.php?request=appdetails&appid=${hit.id}`);
     await sleep(SLEEP);
