@@ -25,6 +25,9 @@ test("veredito: comprar, esperar, game pass, poucos dados, evitar", async () => 
   assert.equal(one.confLevel, "baixa");
   assert.equal(one.tier, "muito-bom");
   assert.notEqual(XO.verdictOf(one), "comprar");
+  const imp = e({ sid: undefined, sn: 0, sr: undefined, critic: undefined, cc: 0, rating: 4.8, price: 30 });   // imperdível, mas com uma fonte só
+  assert.equal(imp.tier, "imperdivel");
+  assert.notEqual(XO.verdictOf(imp), "comprar");
   assert.equal(e({}).confLevel, "alta");
 });
 

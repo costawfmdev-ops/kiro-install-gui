@@ -66,3 +66,30 @@ const REISSUE_RE = /remaster|remake|reimagin|recriad|redux|\bhd\b/i;
 export function doubtfulSteamMatch(xboxYear, steamYr, title = "", steamName = "", maxDiff = 6) {
   return !!(xboxYear && steamYr && REISSUE_RE.test(title) && !REISSUE_RE.test(steamName) && xboxYear - steamYr > maxDiff);
 }
+
+/* ---------- casamento tolerante de títulos (edições, numerais, plataforma) ---------- */
+const ROMAN = { ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", ix: "9", zero: "0" };
+/** Numerais romanos (II…IX) e "zero" viram dígitos, para "Final Fantasy VII" casar com "Final Fantasy 7". Sobre texto já normalizado. */
+export const numerals = s => s.split(" ").map(t => ROMAN[t] ?? t).join(" ");
+const LEAD_EDITION = /^(?:[a-z0-9]+ ){0,3}?(?:edition|edicao)(?: [a-z0-9]+){0,2} de /;           // "Edição Digital Pro de X", "Gold Edition de X"
+const QUALIFIER = "apex|master|digital|deluxe|ultimate|gold|premium|special|especial|lendaria|lendario|anniversary|aniversario|definitive|complete|collector|collectors|standard|goty|limited|launch|enhanced|royal|legacy|platinum|expanded|extended|remastered|revolution|day one|game of the year|de luxo|de lancamento|do ano|pro|plus|supreme|elite|ouro";
+const TAIL_EDITION = new RegExp(`(?: (?:${QUALIFIER}))* (?:edition|edicao)(?: [a-z0-9]+)?$`);                    // "X Apex Edition", "X Edição Lendária", "X Premium Edition 2"
+const PLATFORM_NOISE = /\b(?:game preview|for windows 10|windows 10|console)\b/g;
+/** Formas de um título para comparar com outra base (Steam, OpenCritic), da mais específica para a mais genérica.
+ *  Só tira rótulos de edição e de plataforma; nunca corta subtítulos, para não ligar um jogo a outro da mesma série. */
+export function looseCores(title) {
+  const out = [], push = s => { s = numerals(core(s)); if (s.replace(/ /g, "").length >= 2 && !out.includes(s)) out.push(s); };
+  let n = norm(title);
+  push(n);
+  n = n.replace(LEAD_EDITION, ""); push(n);
+  n = n.replace(TAIL_EDITION, ""); push(n);
+  n = n.replace(PLATFORM_NOISE, " ").replace(/\s+/g, " ").trim(); push(n);
+  return out.flatMap(v => { const w = v.split(" "), t = w.slice(-1)[0]; return w.length > 1 && SAME_GAME_REST.has(t) ? [v, w.slice(0, -1).join(" ")] : [v]; })
+    .filter((v, i, a) => a.indexOf(v) === i);
+}
+const sq = s => s.replace(/[^a-z0-9]/g, "");
+/** Dois títulos são o mesmo jogo se alguma forma tolerante de um é igual (sem espaços) a alguma do outro. */
+export function sameGameLoose(a, b) {
+  const kb = new Set(looseCores(b).map(sq));
+  return looseCores(a).some(v => kb.has(sq(v)));
+}
