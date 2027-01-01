@@ -31,7 +31,7 @@ export function fixture() {
 }
 
 /** Abre a página no jsdom com `fetch` simulado. Retorna { w, d, fire, titles, ... }. */
-export async function openPage({ items = fixture(), hash = "", generatedAt = new Date().toISOString(), prompt = () => null, trackingSince, sources, health = null } = {}) {
+export async function openPage({ items = fixture(), hash = "", generatedAt = new Date().toISOString(), prompt = () => null, trackingSince, sources, health = null, mobile = false } = {}) {
   const alerts = [];
   const data = { generatedAt, market: "BR", currency: "BRL", trackingSince: trackingSince || new Date(Date.parse(generatedAt) - 20 * 864e5).toISOString().slice(0, 10), sources: sources || { steam: generatedAt, critics: generatedAt, curatedHours: 357 }, items };
   const dom = new JSDOM(HTML, {
@@ -39,6 +39,7 @@ export async function openPage({ items = fixture(), hash = "", generatedAt = new
     beforeParse(w) {
       w.fetch = async u => ({ ok: true, json: async () => JSON.parse(JSON.stringify(health && /health\.json/.test(String(u)) ? health : data)) });
       w.alert = m => alerts.push(m); w.prompt = prompt;
+      if (mobile) w.matchMedia = q => ({ matches: /max-width:700px/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
     },
   });
   const w = dom.window, d = w.document;
