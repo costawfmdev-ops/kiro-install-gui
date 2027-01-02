@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-69laAiTS7Zvx2PCyMb2RnfuUgL+YM7RjbmAsmSXSK7Q='; style-src 'unsafe-inline'; img-src https://store-images.s-microsoft.com; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://costawfmdev-ops.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eYBJ35wVLbBKxQOqzpQA08154wjHEFnp/Gmb1tVAMj4='; style-src 'unsafe-inline'; img-src https://store-images.s-microsoft.com; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://costawfmdev-ops.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Ofertas Xbox · bons jogos em promoção</title>
 <style>
@@ -210,7 +210,7 @@ a{color:var(--ac2)}
   <button class="p" id="mkbudget">Montar combo</button>
   <button id="copylink">Copiar link desta visão</button>
   <button id="expwatch">Exportar lista de desejos</button>
-  <button id="explabels" title="Baixa suas avaliações (compraria / valeu a pena) como labels.json">Exportar avaliações</button>
+  <button id="explabels" title="Baixa suas avaliações (compraria / valeu a pena) como labels.json. Com 30 ou mais, dá para medir se o ranking concorda com você">Exportar avaliações (<span id="labeln">0</span>/30)</button>
   <button id="pastebtn" aria-expanded="false" aria-controls="pastebox">Colar lista de jogos que tenho</button>
   <button id="clearliked" title="Esquecer os jogos marcados com ♥">Limpar curtidos (<span id="likedn">0</span>)</button>
   <button id="reset">Restaurar padrões</button>
@@ -825,7 +825,8 @@ function renderPicks(){
   const S = pickSections(ctx);
   const ev = EVENT && EVENT.days>0 ? `<div class="event" role="note">Promoção termina em <b>${EVENT.days} dia${EVENT.days>1?"s":""}</b> (${EVENT.endsAt.toLocaleDateString("pt-BR",{timeZone:"UTC"})}): ${EVENT.count} de ${ALL.length} ofertas acabam nessa data. Por isso não mostramos "acaba em" em cada jogo.</div>` : "";
   const filt = [PREFS.maxPrice?`até ${fmt(PREFS.maxPrice)}`:"", PREFS.durPref?({short:"jogos curtos",mid:"duração média",long:"jogos longos"})[PREFS.durPref]:""].filter(Boolean).join(", ");
-  $("hint").textContent = `${S.buy.length} para comprar agora, entre ${ALL.length} ofertas${filt?" ("+filt+")":""}`;
+  const nLab = Object.keys(PREFS.labels).length + Object.keys(PREFS.worth).length;
+  $("hint").textContent = `${S.buy.length} para comprar agora, entre ${ALL.length} ofertas${filt?" ("+filt+")":""} · suas avaliações: ${nLab}/30 (👍/👎 nos cards ajudam a calibrar o ranking)`;
   $("list").innerHTML = `<div class="picks">${ev}
     ${S.buy.length ? sectionHtml("buy","Compre agora","os melhores jogos em promoção hoje",S.buy,ctx) : '<div class="empty">Nenhum jogo atinge o critério de compra agora com o seu perfil. Veja a lista completa ou ajuste o perfil.</div>'}
     ${sectionHtml("new","Novidades desde a sua última visita","jogos novos na lista ou que ficaram mais baratos",S.fresh,ctx)}
@@ -875,6 +876,7 @@ function exportLabels(){
 function render(){
   setStatus();
   rescore();
+  $("labeln").textContent = Object.keys(PREFS.labels).length + Object.keys(PREFS.worth).length;
   const mode = curMode();
   $("modepicks").setAttribute("aria-pressed", String(mode==="picks")); $("modeall").setAttribute("aria-pressed", String(mode==="all"));
   $("filters").hidden = mode==="picks"; $("onboard").hidden = !ONBOARD;

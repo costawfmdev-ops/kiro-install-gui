@@ -73,6 +73,10 @@ jobs:
         continue-on-error: true
         run: node scripts/evaluate.mjs
 
+      - name: Listar durações a revisar (resumo da execução)
+        continue-on-error: true
+        run: node scripts/hours_review.mjs 30
+
       - name: Gerar feed Atom (melhores ofertas e lista de desejos)
         continue-on-error: true
         run: node scripts/make_feed.mjs
