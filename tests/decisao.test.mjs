@@ -207,3 +207,9 @@ test("'só português' no perfil esconde só o que a Steam diz não ter", async 
   const t = picksTitles(p.d);
   assert.ok(t.includes("Com Pt") && t.includes("Nao Sabemos") && !t.includes("Sem Pt"));
 });
+
+test("contador de avaliações no botão de exportar e no aviso", async () => {
+  const p = await openPage({ prefs: { ...PICKS, labels: { a: "compraria", b: "nao" }, worth: { c: "valeu" } } });
+  assert.equal(p.d.getElementById("labeln").textContent, "3");
+  assert.match(p.d.getElementById("hint").textContent, /avaliações: 3\/30/);
+});
