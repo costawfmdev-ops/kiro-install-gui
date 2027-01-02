@@ -213,3 +213,22 @@ test("contador de avaliações no botão de exportar e no aviso", async () => {
   assert.equal(p.d.getElementById("labeln").textContent, "3");
   assert.match(p.d.getElementById("hint").textContent, /avaliações: 3\/30/);
 });
+
+test("filtro por ano de lançamento: anos e faixas, na lista completa e nas recomendações", async () => {
+  const items = [mk("a", "De 2018", { released: "2018-03-01" }), mk("b", "De 2021", { released: "2021-06-01" }), mk("c", "De 2024", { released: "2024-02-01" }), mk("d", "Sem Data", { released: undefined })];
+  const p = await openPage({ items });
+  p.fire("years", "2021");
+  assert.deepEqual(p.titles(), ["De 2021"]);
+  p.fire("years", "2018, 2023-2025");
+  assert.deepEqual(p.titles().sort(), ["De 2018", "De 2024"]);
+  assert.match(p.w.location.hash, /years=/);
+  p.fire("years", "2025 - 2021");                 // faixa invertida e com espaços
+  assert.deepEqual(p.titles().sort(), ["De 2021", "De 2024"]);
+  p.fire("years", "abc");
+  assert.equal(p.titles().length, 4, "texto inválido não filtra");
+  assert.match(p.d.getElementById("hint").textContent, /anos inválidos/);
+  const q = await openPage({ items, prefs: { ...PICKS, years: "2018" } });
+  assert.deepEqual(picksTitles(q.d), ["De 2018"]);
+  const r = await openPage({ items, hash: "#years=2024" });
+  assert.deepEqual(r.titles(), ["De 2024"]);
+});
