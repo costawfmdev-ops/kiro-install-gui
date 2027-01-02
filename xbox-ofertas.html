@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eYBJ35wVLbBKxQOqzpQA08154wjHEFnp/Gmb1tVAMj4='; style-src 'unsafe-inline'; img-src https://store-images.s-microsoft.com; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://costawfmdev-ops.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JDQJon5CzW81m4bC5agKwuzUIKlRIriSuge5dR6PUsk='; style-src 'unsafe-inline'; img-src https://store-images.s-microsoft.com; connect-src 'self' https://raw.githubusercontent.com https://cdn.jsdelivr.net https://costawfmdev-ops.github.io; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Ofertas Xbox · bons jogos em promoção</title>
 <style>
@@ -163,6 +163,7 @@ a{color:var(--ac2)}
   <label>Plataforma<select id="plat"><option value="">Todas</option><option value="XboxSeriesX">Xbox Series X|S</option><option value="XboxOne">Xbox One</option><option value="PC">PC</option></select></label>
   <label>Acaba em<select id="endsin"><option value="0">Qualquer prazo</option><option value="2">até 2 dias</option><option value="7">até 7 dias</option><option value="30">até 30 dias</option></select></label>
   <label>Duração<select id="dur"><option value="">Qualquer</option><option value="short">até 10 h</option><option value="mid">10 a 30 h</option><option value="long">mais de 30 h</option></select></label>
+  <label>Ano de lançamento<input id="years" placeholder="ex.: 2024 ou 2019-2021, 2025" title="Anos ou faixas separados por vírgula. Jogos sem data de lançamento ficam de fora." autocomplete="off"></label>
   <label>Preço máx: <span id="pv"></span><input type="range" id="pmax" min="0" max="500" step="5" value="500"></label>
   <label>Desconto mín: <span id="dv">0%</span><input type="range" id="dmin" min="0" max="90" step="5" value="0"></label>
   <label>Nota mín: <span id="rv">0</span><input type="range" id="rmin" min="0" max="5" step="0.5" value="0"></label>
@@ -257,7 +258,7 @@ const PRIOR_MEAN = 3.5, PRIOR_N = 50, MIN_PRICE = 5, FAV_BOOST = 1.3, LOW_AFTER_
 const W_XBOX = 0.35, W_STEAM = 0.40, W_CRITIC = 0.25, BIAS = {xbox:0.04, steam:-0.17, critic:0.12};
 const HOURS_CAP = 60, PRIOR_HOURS_CAP = 40, LOW_CONF_HOURS = 0.6;
 const DEFAULTS = {gp:"no", qexp:3, hexp:0.5, pexp:0, dexp:0, owned:[], ownedK:[], fav:[], watch:{}, liked:{},
-  mode:"picks", profile:{done:false}, maxPrice:0, durPref:"", ptOnly:false, labels:{}, worth:{}, base:null, cur:null};
+  mode:"picks", profile:{done:false}, maxPrice:0, durPref:"", ptOnly:false, years:"", labels:{}, worth:{}, base:null, cur:null};
 const NEW_WINDOW = 6*36e5, BASE_MAX_AGE = 30*864e5, PICKS_MAX = 12, MIN_DISC_PICK = 10;   // promoção é pré-requisito (10%+), não pontuação
 // Score: a qualidade manda; a promoção é o sinal de oportunidade; duração e preço pesam pouco.
 const HOURS_REF = 20, PRICE_REF = 50, DISC_SAT = 60, DEAL_MIN = 0.8, DEAL_MAX = 1.2, LOW_BONUS = 1.1;
@@ -785,6 +786,19 @@ function tableHtml(list, ctx){
     <td>${actionsHtml(g,ctx)}</td></tr>`).join("");
   return `<div class="tw"><table class="tb"><caption class="sr-only">Ofertas ordenadas pelo critério escolhido</caption><thead><tr><th scope="col">#</th><th scope="col">Jogo</th><th scope="col">Faixa</th><th scope="col">Preço</th><th scope="col">Desc.</th><th scope="col">Usuários</th><th scope="col">Crítica</th><th scope="col">Duração</th><th scope="col">Score</th><th scope="col">Ações</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
+/** "2024", "2019-2021, 2025" -> função que diz se o jogo é de um desses anos; null se vazio; false se o texto for inválido. Jogo sem data fica de fora. */
+function parseYears(str){
+  const s = String(str||"").trim().replace(/\s*[-–]\s*/g,"-");
+  if(!s) return null;
+  const ranges = [];
+  for(const part of s.split(/[,;\s]+/).filter(Boolean)){
+    const m = /^(\d{4})(?:-(\d{4}))?$/.exec(part);
+    if(!m) return false;
+    const a = +m[1], b = m[2] ? +m[2] : a;
+    ranges.push([Math.min(a,b), Math.max(a,b)]);
+  }
+  return g => g.year!=null && ranges.some(([a,b])=>g.year>=a && g.year<=b);
+}
 /* ---------- recomendações ("Compre agora") ---------- */
 const curMode = () => FORCE_ALL ? "all" : PREFS.mode;
 function pickHtml(g, ctx){
@@ -810,7 +824,8 @@ function pickSections(ctx){
   const dur = PREFS.durPref;
   const durOk = h => !dur || (dur==="short"?h<=10:dur==="mid"?(h>10&&h<=30):h>30);
   ALL.forEach(g=>{ g.others = null; });
-  const pool = groupEditions(ALL.filter(g=>!g.pack && !ctx.isOwned(g) && g.tier!=="poucos-dados" && g.disc>=MIN_DISC_PICK && !(PREFS.ptOnly && g.pt===0) && (!PREFS.maxPrice || g.price<=PREFS.maxPrice) && durOk(g.hours)));
+  const yearOk = parseYears(PREFS.years) || (()=>true);
+  const pool = groupEditions(ALL.filter(g=>!g.pack && yearOk(g) && !ctx.isOwned(g) && g.tier!=="poucos-dados" && g.disc>=MIN_DISC_PICK && !(PREFS.ptOnly && g.pt===0) && (!PREFS.maxPrice || g.price<=PREFS.maxPrice) && durOk(g.hours)));
   const byV = v => pool.filter(g=>verdictOf(g)===v);
   const key = ctx.likedN ? SORTS.forme : SORTS.score;
   const buy = byV("comprar").sort(key).slice(0,PICKS_MAX);
@@ -824,7 +839,7 @@ function renderPicks(){
   const ctx = {owned, isOwned, watch:PREFS.watch, likedN:Object.keys(PREFS.liked).length};
   const S = pickSections(ctx);
   const ev = EVENT && EVENT.days>0 ? `<div class="event" role="note">Promoção termina em <b>${EVENT.days} dia${EVENT.days>1?"s":""}</b> (${EVENT.endsAt.toLocaleDateString("pt-BR",{timeZone:"UTC"})}): ${EVENT.count} de ${ALL.length} ofertas acabam nessa data. Por isso não mostramos "acaba em" em cada jogo.</div>` : "";
-  const filt = [PREFS.maxPrice?`até ${fmt(PREFS.maxPrice)}`:"", PREFS.durPref?({short:"jogos curtos",mid:"duração média",long:"jogos longos"})[PREFS.durPref]:""].filter(Boolean).join(", ");
+  const filt = [PREFS.maxPrice?`até ${fmt(PREFS.maxPrice)}`:"", PREFS.durPref?({short:"jogos curtos",mid:"duração média",long:"jogos longos"})[PREFS.durPref]:"", PREFS.years&&parseYears(PREFS.years)?"anos "+PREFS.years:""].filter(Boolean).join(", ");
   const nLab = Object.keys(PREFS.labels).length + Object.keys(PREFS.worth).length;
   $("hint").textContent = `${S.buy.length} para comprar agora, entre ${ALL.length} ofertas${filt?" ("+filt+")":""} · suas avaliações: ${nLab}/30 (👍/👎 nos cards ajudam a calibrar o ranking)`;
   $("list").innerHTML = `<div class="picks">${ev}
@@ -846,6 +861,7 @@ function openOnboard(){
       <label>Quanto paga, no máximo, por um jogo?<select id="ob-price">${opt([[0,"Sem limite"],[30,"Até R$ 30"],[60,"Até R$ 60"],[100,"Até R$ 100"],[200,"Até R$ 200"]],PREFS.maxPrice)}</select></label>
       <label>Duração preferida<select id="ob-dur">${opt([["","Tanto faz"],["short","Curtos (até 10 h)"],["mid","Médios (10 a 30 h)"],["long","Longos (mais de 30 h)"]],PREFS.durPref)}</select></label>
     </div>
+    <div class="bar"><label>Só jogos lançados em (opcional)<input id="ob-years" value="${esc(PREFS.years||"")}" placeholder="ex.: 2022-2025" autocomplete="off"></label></div>
     <label class="chk"><input type="checkbox" id="ob-pt"${PREFS.ptOnly?" checked":""}> Só jogos com português do Brasil (quando sabemos)</label>
     <fieldset><legend>Gêneros favoritos</legend>${gen.map(g=>`<label class="chk"><input type="checkbox" name="obg" value="${esc(g)}"${PREFS.fav.includes(g)?" checked":""}> ${esc(g)}</label>`).join("")}</fieldset>
     <p></p><button class="p" id="ob-save" style="width:auto">Salvar e ver recomendações</button> <button id="ob-skip" style="width:auto">Pular</button>`;
@@ -853,7 +869,7 @@ function openOnboard(){
 }
 function closeOnboard(save){
   if(save){
-    PREFS.gp = $("ob-gp").value; PREFS.maxPrice = +$("ob-price").value || 0; PREFS.durPref = $("ob-dur").value; PREFS.ptOnly = $("ob-pt").checked;
+    PREFS.gp = $("ob-gp").value; PREFS.maxPrice = +$("ob-price").value || 0; PREFS.durPref = $("ob-dur").value; PREFS.ptOnly = $("ob-pt").checked; PREFS.years = parseYears($("ob-years").value)===false ? "" : $("ob-years").value.trim();
     const all = [...$("onboard").querySelectorAll("input[name=obg]")], shown = all.map(i=>i.value);
     PREFS.fav = [...PREFS.fav.filter(g=>!shown.includes(g)), ...all.filter(i=>i.checked).map(i=>i.value)];
   }
@@ -885,7 +901,7 @@ function render(){
         kind=$("kind").value, tiermin=$("tiermin").value,
         pmax=+$("pmax").value, dmin=+$("dmin").value, rmin=+$("rmin").value,
         nobundle=$("nobundle").checked, low=$("lowonly").checked, nosteam=$("nosteam").checked, coop=$("coop").checked,
-        showlow=$("showlow").checked, ungroup=$("ungroup").checked, showown=$("showown").checked, watchonly=$("watchonly").checked;
+        showlow=$("showlow").checked, yearsTxt=$("years").value, yearOk=parseYears($("years").value), ungroup=$("ungroup").checked, showown=$("showown").checked, watchonly=$("watchonly").checked;
   const owned = new Set(PREFS.owned), ownedK = new Set(PREFS.ownedK), isOwned = g => owned.has(g.id) || ownedK.has(g.k), watch = PREFS.watch, myPlan = PREFS.gp, likedN = Object.keys(PREFS.liked).length;
   let sort = $("sort").value, sortNote = "";
   if(sort==="forme" && !likedN){ sort = "score"; sortNote = " · marque jogos com ♡ Curti para usar 'Para mim'"; }
@@ -902,14 +918,14 @@ function render(){
     !(coop&&!g.co) && durOk(g.hours) && !(watchonly&&watch[g.id]==null) &&
     (!plat || !g.platforms || !g.platforms.length || g.platforms.includes(plat)) &&
     (!endsin || (g.daysLeft!=null && g.daysLeft<=endsin)) &&
-    (showown || !isOwned(g)) && (showlow || q || g.tier!=="poucos-dados")
+    (!yearOk || yearOk(g)) && (showown || !isOwned(g)) && (showlow || q || g.tier!=="poucos-dados")
   );
   ALL.forEach(g=>{ g.others = null; });
   if(!ungroup) list = groupEditions(list);
   list.sort(SORTS[sort]);
   VISIBLE_POOL = list;
   const hiddenLow = showlow||q ? 0 : ALL.filter(g=>g.tier==="poucos-dados").length;
-  $("hint").textContent = list.length+(ungroup?" edições":kind==="packs"?" pacotes":" jogos")+" de "+ALL.length+sortNote+(hiddenLow?` · ${hiddenLow} com poucos dados ocultos`:"");
+  $("hint").textContent = list.length+(ungroup?" edições":kind==="packs"?" pacotes":" jogos")+" de "+ALL.length+sortNote+(hiddenLow?` · ${hiddenLow} com poucos dados ocultos`:"")+(yearOk===false?" · anos inválidos: use 2024 ou 2019-2021, 2025":"");
   const shown = list.slice(0,LIMIT), ctx = {owned, isOwned, watch, likedN};
   const more = list.length>shown.length ? `<div class="empty"><button id="moreBtn" style="width:auto">Mostrar mais (${shown.length} de ${list.length})</button></div>` : "";
   $("list").innerHTML = !list.length ? '<div class="empty">Nenhum jogo com esses filtros.</div>'
@@ -919,7 +935,7 @@ function render(){
 }
 
 /* ---------- filtros na URL ---------- */
-const HASH_CTRL = ["q","sort","kind","tiermin","genre","plat","endsin","dur","pmax","dmin","rmin","nobundle","lowonly","nosteam","coop","showlow","ungroup","showown","watchonly","view"];
+const HASH_CTRL = ["q","sort","kind","tiermin","genre","plat","endsin","dur","years","pmax","dmin","rmin","nobundle","lowonly","nosteam","coop","showlow","ungroup","showown","watchonly","view"];
 function ctrlDefault(id){
   const el = $(id);
   if(el.type==="checkbox") return false;

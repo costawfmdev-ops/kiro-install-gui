@@ -143,3 +143,7 @@ O objetivo é **comprar bons jogos aproveitando a promoção**, e não economiza
 ### Duração: a revisão que mais rende
 
 A duração entra no score (peso 0,5) e só 38% dos jogos têm horas conhecidas; o resto vem da mediana da Steam ou de uma regressão, com erro típico de 1,5x (um erro de ~22% no score, parecido com uma diferença de 0,2★ de nota). `node scripts/hours_review.mjs 30` (e o resumo de cada execução do workflow) lista os jogos do topo do ranking sem duração curada, já com a linha pronta para colar em `data/hours.json` (`"titulo-base": [horas, "a"|"m"|"b"]`). Use "a" quando tem certeza da campanha principal, "m" para estimativa razoável, "b" para chute. A mediana da Steam tende a superestimar jogos longos (inclui horas de pós-jogo).
+
+### Filtro por ano de lançamento
+
+O campo "Ano de lançamento" (lista completa) aceita anos e faixas separados por vírgula: `2024`, `2019-2021, 2025`. Jogos sem data de lançamento ficam de fora quando o filtro está ativo. O valor vai no link (`#years=2024`). Em "Meu perfil" a mesma pergunta filtra a tela "Compre agora".
